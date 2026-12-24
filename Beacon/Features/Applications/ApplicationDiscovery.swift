@@ -1,5 +1,21 @@
 import Foundation
 
+/// An application found on disk.
+nonisolated struct InstalledApplication: Equatable, Sendable {
+    let url: URL
+    /// Changes when the application is updated, so its icon can be loaded again.
+    var modificationDate: Date?
+
+    /// The standardized path of the application.
+    var id: String {
+        url.standardizedFileURL.path
+    }
+
+    var name: String {
+        url.deletingPathExtension().lastPathComponent
+    }
+}
+
 /// Finds applications on disk. Runs off the main actor because it walks whole folders.
 nonisolated enum ApplicationDiscovery {
     private static var searchedFolders: [URL] {
@@ -10,35 +26,43 @@ nonisolated enum ApplicationDiscovery {
         ]
     }
 
-    @Sendable static func installedApplicationURLs() -> [URL] {
-        var urlsByPath: [String: URL] = [:]
-        for folder in searchedFolders {
-            for url in applicationURLs(in: folder) {
-                urlsByPath[url.standardizedFileURL.path] = url
-            }
+    @Sendable static func installedApplications() -> [InstalledApplication] {
+        applications(in: searchedFolders)
+    }
+
+    static func applications(in folders: [URL]) -> [InstalledApplication] {
+        var applicationsByID: [String: InstalledApplication] = [:]
+        for application in folders.flatMap(applications) {
+            applicationsByID[application.id] = application
         }
-        return urlsByPath.values.sorted {
-            name(of: $0).localizedStandardCompare(name(of: $1)) == .orderedAscending
+        return applicationsByID.values.sorted {
+            $0.name.localizedStandardCompare($1.name) == .orderedAscending
         }
     }
 
-    static func containsNewApplication(in urls: [URL], indexedPaths: Set<String>) -> Bool {
-        urls.contains { !indexedPaths.contains($0.standardizedFileURL.path) }
-    }
-
-    private static func applicationURLs(in folder: URL) -> [URL] {
+    /// Includes applications with the hidden flag, because macOS sets it on the link to Safari in `/Applications`.
+    /// Names that start with a dot are skipped: they belong to installers and updaters.
+    private static func applications(in folder: URL) -> [InstalledApplication] {
         guard let enumerator = FileManager.default.enumerator(
             at: folder,
-            includingPropertiesForKeys: [.isApplicationKey, .isDirectoryKey],
-            options: [.skipsHiddenFiles, .skipsPackageDescendants]
+            includingPropertiesForKeys: [.contentModificationDateKey],
+            options: .skipsPackageDescendants
         ) else { return [] }
 
-        return enumerator.compactMap { $0 as? URL }.filter {
-            $0.pathExtension.caseInsensitiveCompare("app") == .orderedSame
+        var applications: [InstalledApplication] = []
+        for case let url as URL in enumerator {
+            if url.lastPathComponent.hasPrefix(".") {
+                // After a file, this would skip the next folder instead.
+                if url.hasDirectoryPath {
+                    enumerator.skipDescendants()
+                }
+            } else if url.pathExtension.caseInsensitiveCompare("app") == .orderedSame {
+                let values = try? url.resourceValues(forKeys: [.contentModificationDateKey])
+                applications.append(
+                    InstalledApplication(url: url, modificationDate: values?.contentModificationDate)
+                )
+            }
         }
-    }
-
-    private static func name(of url: URL) -> String {
-        url.deletingPathExtension().lastPathComponent
+        return applications
     }
 }

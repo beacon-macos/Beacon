@@ -15,7 +15,7 @@ extension LauncherModel {
     ) {
         self.init(
             favorites: FavoritesStore(defaults: defaults),
-            applications: applications ?? ApplicationIndex(workspace: workspace, discoverApplications: { [] }),
+            applications: applications ?? ApplicationIndex(discoverApplications: { [] }),
             calculations: CalculationSearch(exchangeRates: exchangeRates ?? ExchangeRates(), locale: locale),
             clipboardHistory: clipboardHistory ?? ClipboardHistory(defaults: defaults),
             extensions: extensions ?? ExtensionManager(),
