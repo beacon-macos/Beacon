@@ -142,6 +142,7 @@ Beacon/
 ├── LauncherModel.swift             # Indexing, matching, and launch behavior
 ├── LauncherPanelController.swift   # Floating launcher panel
 ├── SettingsView.swift              # Shortcut and indexing settings
+├── SettingsWindowController.swift  # Borderless settings window
 └── Updater.swift                   # Update checks, installation, and relaunching
 ```
 

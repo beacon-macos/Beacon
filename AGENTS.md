@@ -24,6 +24,7 @@ The project intentionally has no third-party dependencies.
 - `Beacon/LauncherModel.swift`: indexing, search, selection, commands, and launching
 - `Beacon/LauncherPanelController.swift`: floating AppKit panel behavior
 - `Beacon/KeyboardShortcut.swift`: shortcut representation and global registration
+- `Beacon/SettingsWindowController.swift`: borderless settings window
 - `Beacon/SettingsView.swift`: appearance, shortcut, and clipboard history settings, and a link to the extensions page
 - `Beacon/Extension.swift`: extension manifest, catalog, item, and action models
 - `Beacon/ExtensionManager.swift`: installing, updating, and removing extensions from `beacon-macos/extensions`

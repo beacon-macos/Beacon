@@ -3,29 +3,36 @@ import SwiftUI
 
 struct SettingsView: View {
     @Bindable var model: LauncherModel
+    let onClose: () -> Void
 
     private var scheme: ColorScheme {
         model.resolvedColorScheme
     }
 
     var body: some View {
-        ScrollView {
-            settings
+        VStack(spacing: 0) {
+            titleBar
+            BeaconRule(scheme: scheme)
+            ScrollView {
+                settings
+            }
+            .scrollBounceBehavior(.basedOnSize)
         }
-        .scrollBounceBehavior(.basedOnSize)
         .frame(width: 640)
         .frame(maxHeight: maximumHeight)
         .fixedSize(horizontal: false, vertical: true)
         .background(Color.beaconCanvas(scheme))
-        .background(SettingsWindowFocusView())
-        .preferredColorScheme(model.theme.colorScheme)
+        .overlay {
+            Rectangle()
+                .strokeBorder(Color.beaconBorder(scheme))
+                .allowsHitTesting(false)
+        }
+        .background(WindowAppearance(appearance: model.theme.appearance))
         .animation(.easeInOut(duration: 0.25), value: scheme)
     }
 
     private var settings: some View {
         VStack(alignment: .leading, spacing: 20) {
-            header
-
             settingsSection(title: "General") {
                 VStack(alignment: .leading, spacing: 0) {
                     settingRow(
@@ -173,26 +180,31 @@ struct SettingsView: View {
         .accessibilityIdentifier("settingsView")
     }
 
-    /// Leaves room for the title bar so the window never extends past the screen.
+    /// Leaves a margin so the window never extends past the screen.
     private var maximumHeight: CGFloat {
         (NSScreen.main?.visibleFrame.height ?? 800) - 80
     }
 
-    private var header: some View {
+    private var titleBar: some View {
         HStack(spacing: 10) {
             Image(systemName: "chevron.right")
-                .font(.system(size: 13, weight: .bold))
+                .font(.system(size: 12, weight: .bold))
                 .foregroundStyle(Color.beaconAccent(scheme))
                 .accessibilityHidden(true)
-            Text("beacon settings")
-                .font(.beacon(15, weight: .semibold))
+            Text("settings")
+                .font(.beacon(13, weight: .semibold))
                 .foregroundStyle(Color.beaconInk(scheme))
-            Spacer()
             Text("v\(appVersion)")
                 .font(.beacon(11))
                 .foregroundStyle(Color.beaconMuted(scheme))
                 .accessibilityLabel("Version \(appVersion)")
+            Spacer()
+            CloseButton(scheme: scheme) { onClose() }
         }
+        .padding(.leading, 24)
+        .frame(height: 44)
+        .contentShape(Rectangle())
+        .gesture(WindowDragGesture())
     }
 
     private var clipboardHistory: ClipboardHistory {
@@ -288,17 +300,25 @@ struct SettingsView: View {
     }
 }
 
-private struct KeyCap: View {
-    let key: String
+private struct CloseButton: View {
+    @State private var isHovered = false
     let scheme: ColorScheme
+    let action: () -> Void
 
     var body: some View {
-        Text(key)
-            .font(.beacon(11))
-            .foregroundStyle(Color.beaconInk(scheme))
-            .padding(.horizontal, 4)
-            .frame(minWidth: 22, minHeight: 20)
-            .overlay(Rectangle().strokeBorder(Color.beaconBorder(scheme)))
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(isHovered ? Color.beaconInk(scheme) : Color.beaconMuted(scheme))
+                .frame(width: 44, height: 44)
+                .background(isHovered ? Color.beaconSelection(scheme) : .clear)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .help("Close")
+        .accessibilityLabel("Close")
+        .accessibilityIdentifier("closeSettingsButton")
     }
 }
 
@@ -334,28 +354,27 @@ private struct ThemePicker: View {
     }
 }
 
-private struct SettingsWindowFocusView: NSViewRepresentable {
-    func makeNSView(context: Context) -> SettingsWindowFocusingView {
-        SettingsWindowFocusingView()
+/// Applies the chosen theme to the window, so AppKit views such as the shortcut recorder follow it.
+private struct WindowAppearance: NSViewRepresentable {
+    let appearance: NSAppearance?
+
+    func makeNSView(context: Context) -> WindowAppearanceView {
+        WindowAppearanceView()
     }
 
-    func updateNSView(_ view: SettingsWindowFocusingView, context: Context) {}
+    func updateNSView(_ view: WindowAppearanceView, context: Context) {
+        view.windowAppearance = appearance
+    }
 }
 
-private final class SettingsWindowFocusingView: NSView {
+private final class WindowAppearanceView: NSView {
+    var windowAppearance: NSAppearance? {
+        didSet { window?.appearance = windowAppearance }
+    }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        guard let window else { return }
-
-        window.tabbingMode = .disallowed
-        window.titlebarAppearsTransparent = true
-        window.backgroundColor = BeaconColor.canvas.dynamicNSColor
-
-        DispatchQueue.main.async { [weak self] in
-            guard let window = self?.window else { return }
-            NSApp.activate(ignoringOtherApps: true)
-            window.makeKeyAndOrderFront(nil)
-        }
+        window?.appearance = windowAppearance
     }
 }
 
@@ -377,10 +396,10 @@ private struct ShortcutRecorder: NSViewRepresentable {
     }
 }
 
-private final class ShortcutRecorderView: NSView {
+final class ShortcutRecorderView: NSView {
     var shortcut = KeyboardShortcut.default
     var onChange: ((KeyboardShortcut) -> Void)?
-    private var isRecording = false
+    private(set) var isRecording = false
     private var doubleModifierDetectors = Dictionary(
         uniqueKeysWithValues: KeyboardShortcut.DoubleTapModifier.allCases.map {
             ($0, DoubleModifierPressDetector())
@@ -438,6 +457,10 @@ private final class ShortcutRecorderView: NSView {
     }
 
     override func keyDown(with event: NSEvent) {
+        guard isRecording else {
+            super.keyDown(with: event)
+            return
+        }
         if event.keyCode == 53 {
             isRecording = false
             window?.makeFirstResponder(nil)
@@ -499,5 +522,5 @@ private final class ShortcutRecorderView: NSView {
 }
 
 #Preview {
-    SettingsView(model: LauncherModel.preview)
+    SettingsView(model: LauncherModel.preview) {}
 }

@@ -21,22 +21,74 @@ struct BeaconRule: View {
     }
 }
 
-/// A key and what it does, such as `↵ open`.
-struct KeyHint: View {
+/// One keyboard key in a square frame. Special keys use SF Symbols, which stay clear at small sizes.
+struct KeyCap: View {
     let key: String
+    let scheme: ColorScheme
+
+    var body: some View {
+        Group {
+            if let symbolName {
+                Image(systemName: symbolName)
+                    .font(.system(size: 9, weight: .medium))
+            } else {
+                Text(key)
+                    .font(.beacon(10.5))
+            }
+        }
+        .foregroundStyle(Color.beaconInk(scheme))
+        .padding(.horizontal, 4)
+        .frame(minWidth: 20, minHeight: 18)
+        .overlay(Rectangle().strokeBorder(Color.beaconBorder(scheme)))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityName)
+    }
+
+    private var symbolName: String? {
+        switch key {
+        case "↩": "return"
+        case "↑": "arrow.up"
+        case "↓": "arrow.down"
+        case "⌘": "command"
+        case "⌥": "option"
+        case "⌫": "delete.left"
+        default: nil
+        }
+    }
+
+    private var accessibilityName: String {
+        switch key {
+        case "↩": "Return"
+        case "↑": "Up Arrow"
+        case "↓": "Down Arrow"
+        case "⌘": "Command"
+        case "⌥": "Option"
+        case "⌫": "Delete"
+        case "esc": "Escape"
+        default: key
+        }
+    }
+}
+
+/// The keys to press and what they do.
+struct KeyHint: View {
+    let keys: [String]
     let action: String
     let scheme: ColorScheme
 
-    init(_ key: String, _ action: String, scheme: ColorScheme) {
-        self.key = key
+    init(_ keys: String..., action: String, scheme: ColorScheme) {
+        self.keys = keys
         self.action = action
         self.scheme = scheme
     }
 
     var body: some View {
-        HStack(spacing: 6) {
-            Text(key)
-                .foregroundStyle(Color.beaconInk(scheme))
+        HStack(spacing: 7) {
+            HStack(spacing: 3) {
+                ForEach(keys, id: \.self) { key in
+                    KeyCap(key: key, scheme: scheme)
+                }
+            }
             Text(action)
                 .foregroundStyle(Color.beaconMuted(scheme))
         }

@@ -9,7 +9,6 @@ import AppKit
 import SwiftUI
 
 struct ContentView: View {
-    @Environment(\.openSettings) private var openSettings
     @Bindable var model: LauncherModel
     @FocusState private var searchFocused: Bool
     @State private var lastPointerLocation: NSPoint?
@@ -39,10 +38,6 @@ struct ContentView: View {
         }
         .animation(.easeInOut(duration: 0.25), value: scheme)
         .task {
-            model.onOpenSettings = {
-                NSApp.activate(ignoringOtherApps: true)
-                openSettings()
-            }
             await focusSearch()
         }
         .onReceive(NotificationCenter.default.publisher(for: .beaconDidShow)) { _ in
@@ -319,32 +314,25 @@ struct ContentView: View {
             if model.isShowingExtensions {
                 if let listing = model.selectedExtensionListing {
                     if let title = installActionTitle(for: listing) {
-                        KeyHint("↵", title.lowercased(), scheme: scheme)
+                        KeyHint("↩", action: title.lowercased(), scheme: scheme)
                     }
-                    KeyHint("↑↓", "navigate", scheme: scheme)
                     if listing.isInstalled {
-                        KeyHint("⌘⌫", "uninstall", scheme: scheme)
+                        KeyHint("⌘", "⌫", action: "uninstall", scheme: scheme)
                     }
-                } else {
-                    KeyHint("↑↓", "navigate", scheme: scheme)
                 }
-                KeyHint("esc", "back", scheme: scheme)
             } else if model.isShowingClipboardHistory {
                 if !model.results.isEmpty {
-                    KeyHint("↵", returnActionTitle.lowercased(), scheme: scheme)
-                    KeyHint("↑↓", "navigate", scheme: scheme)
-                    KeyHint("⌘⌫", "delete", scheme: scheme)
+                    KeyHint("↩", action: returnActionTitle.lowercased(), scheme: scheme)
+                    KeyHint("⌘", "⌫", action: "delete", scheme: scheme)
                 }
-                KeyHint("esc", "back", scheme: scheme)
             } else {
-                KeyHint("↵", returnActionTitle.lowercased(), scheme: scheme)
-                KeyHint("↑↓", "navigate", scheme: scheme)
+                KeyHint("↩", action: returnActionTitle.lowercased(), scheme: scheme)
                 if model.commandSession == nil {
-                    KeyHint("⌘K", "favorite", scheme: scheme)
-                    KeyHint("⌥↑↓", "reorder", scheme: scheme)
-                } else {
-                    KeyHint("esc", "back", scheme: scheme)
+                    KeyHint("⌘", "K", action: "favorite", scheme: scheme)
                 }
+            }
+            if model.isShowingPage {
+                KeyHint("esc", action: "back", scheme: scheme)
             }
             Spacer()
             Button {
@@ -366,7 +354,7 @@ struct ContentView: View {
         }
         .font(.beacon(11))
         .padding(.leading, 14)
-        .frame(height: 30)
+        .frame(height: 34)
     }
 
     private func resultIdentifier(for result: LauncherResult) -> String {
