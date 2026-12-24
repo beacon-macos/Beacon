@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Testing
 @testable import Beacon
@@ -6,29 +7,106 @@ struct UpdaterTests {
 
     private static let bundleIdentifier = "com.dhkey.Beacon"
 
+    /// A throwaway key; the real one never leaves the maintainer's keychain.
+    private static let signingKey = Curve25519.Signing.PrivateKey()
+    private static let signingPublicKeys = [publicKey(of: signingKey)]
+
     private enum Signature {
         case valid
         case missing
         case broken
     }
 
-    @Test func releaseUsesTheTaggedArchiveAndItsDigest() throws {
+    private enum ReleaseSignature: CaseIterable {
+        case valid
+        case missing
+        case notUploaded
+        case empty
+        case malformed
+        case wrongKey
+        case tamperedArchive
+    }
+
+    @Test func releaseUsesTheTaggedArchiveItsDigestAndSignature() throws {
         let release = try Updater.release(from: feed(tag: "v1.5.0", assets: [
-            ("Beacon-v1.5.0.dmg", "https://example.com/Beacon-v1.5.0.dmg", "sha256:00"),
-            ("Beacon-v1.5.0.zip", "https://example.com/Beacon-v1.5.0.zip", "sha256:ABC123")
+            ("Beacon-v1.5.0.dmg", "sha256:00"),
+            ("Beacon-v1.5.0.zip", "sha256:ABC123"),
+            ("Beacon-v1.5.0.zip.sig", "sha256:01")
         ]))
         #expect(release.version == "1.5.0")
         #expect(release.pageURL == URL(string: "https://github.com/dhkey/Beacon/releases/tag/v1.5.0"))
+        // The feed's own addresses point to example.com and are ignored.
         #expect(release.archive == Updater.Release.Archive(
-            url: URL(string: "https://example.com/Beacon-v1.5.0.zip")!,
-            sha256: "abc123"
+            url: URL(string: "https://github.com/dhkey/Beacon/releases/download/v1.5.0/Beacon-v1.5.0.zip")!,
+            sha256: "abc123",
+            signatureURL: URL(string: "https://github.com/dhkey/Beacon/releases/download/v1.5.0/Beacon-v1.5.0.zip.sig")!
         ))
 
+        let unsigned = try Updater.release(from: feed(tag: "v1.5.0", assets: [
+            ("Beacon-v1.5.0.zip", "sha256:00"),
+            ("Beacon-v1.5.0.dmg.sig", "sha256:01")
+        ]))
+        #expect(unsigned.archive != nil)
+        #expect(unsigned.archive?.signatureURL == nil)
+
         let withoutDigest = try Updater.release(from: feed(tag: "v1.5.0", assets: [
-            ("Beacon-v1.5.0.zip", "https://example.com/Beacon-v1.5.0.zip", nil)
+            ("Beacon-v1.5.0.zip", nil)
         ]))
         #expect(withoutDigest.archive == nil)
         #expect(try Updater.release(from: feed(tag: "v1.5.0", assets: [])).archive == nil)
+    }
+
+    @Test func embeddedSigningKeysAreValid() throws {
+        for publicKey in Updater.signingPublicKeys {
+            let data = try #require(Data(base64Encoded: publicKey), "\(publicKey)")
+            #expect(throws: Never.self, "\(publicKey)") {
+                try Curve25519.Signing.PublicKey(rawRepresentation: data)
+            }
+        }
+    }
+
+    @Test func signatureIsCheckedAgainstEveryTrustedKey() throws {
+        let archive = Data("archive".utf8)
+        let signature = try Self.signingKey.signature(for: archive).base64EncodedData()
+        let publicKey = Self.publicKey(of: Self.signingKey)
+        let otherPublicKey = Self.publicKey(of: Curve25519.Signing.PrivateKey())
+
+        for publicKeys in [[publicKey], [otherPublicKey, publicKey], ["not a key", publicKey]] {
+            #expect(throws: Never.self) {
+                try Updater.verify(archive, signature: signature, publicKeys: publicKeys)
+            }
+        }
+        #expect(throws: Never.self) {
+            try Updater.verify(archive, signature: signature + Data("\n".utf8), publicKeys: [publicKey])
+        }
+        for publicKeys in [[], [otherPublicKey], ["not a key"]] {
+            #expect(throws: UpdateError.invalidReleaseSignature) {
+                try Updater.verify(archive, signature: signature, publicKeys: publicKeys)
+            }
+        }
+    }
+
+    @Test func downloadsStopAtTheSizeLimit() async throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let data = Data("0123456789".utf8)
+        let fileURL = directory.appending(path: "file")
+        try data.write(to: fileURL)
+
+        #expect(try await Updater.download(fileURL, limit: 10, session: .shared) == data)
+        await #expect(throws: UpdateError.tooLarge) {
+            try await Updater.download(fileURL, limit: 9, session: .shared)
+        }
+
+        // A response that does not announce its size.
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [UnannouncedResponse.self]
+        let session = URLSession(configuration: configuration)
+        let url = try #require(URL(string: "https://example.com/file"))
+        #expect(try await Updater.download(url, limit: 10, session: session) == UnannouncedResponse.body)
+        await #expect(throws: UpdateError.tooLarge) {
+            try await Updater.download(url, limit: 9, session: session)
+        }
     }
 
     @Test @MainActor func checkOffersOnlyNewerReleases() async throws {
@@ -36,7 +114,7 @@ struct UpdaterTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let feedURL = directory.appending(path: "latest.json")
         try feed(tag: "v1.5.0", assets: [
-            ("Beacon-v1.5.0.zip", "https://example.com/Beacon-v1.5.0.zip", "sha256:00")
+            ("Beacon-v1.5.0.zip", "sha256:00")
         ]).write(to: feedURL)
 
         let updater = updater(currentVersion: "1.4.0", feedURL: feedURL, in: directory, named: #function)
@@ -66,7 +144,7 @@ struct UpdaterTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let feedURL = directory.appending(path: "latest.json")
         try feed(tag: "v1.5.0", assets: [
-            ("Beacon-v1.5.0.zip", "https://example.com/Beacon-v1.5.0.zip", "sha256:00")
+            ("Beacon-v1.5.0.zip", "sha256:00")
         ]).write(to: feedURL)
         let defaults = isolatedDefaults(named: #function)
         defaults.set([LauncherResultID.settings, "command:applications"], forKey: "launcherFavoriteIDs")
@@ -106,7 +184,9 @@ struct UpdaterTests {
             currentVersion: "1.4.0",
             applicationURL: applicationURL,
             bundleIdentifier: Self.bundleIdentifier,
-            latestReleaseURL: feedURL
+            latestReleaseURL: feedURL,
+            downloadsURL: directory,
+            signingPublicKeys: Self.signingPublicKeys
         )
         var preparedCount = 0
         updater.onUpdatePrepared = { preparedCount += 1 }
@@ -147,7 +227,9 @@ struct UpdaterTests {
                 currentVersion: "1.4.0",
                 applicationURL: applicationURL,
                 bundleIdentifier: Self.bundleIdentifier,
-                latestReleaseURL: feedURL
+                latestReleaseURL: feedURL,
+                downloadsURL: directory,
+                signingPublicKeys: Self.signingPublicKeys
             )
 
             await updater.checkForUpdates()
@@ -156,6 +238,53 @@ struct UpdaterTests {
             #expect(!updater.canInstallUpdate, "\(name)")
             #expect(try version(of: applicationURL) == "1.4.0", "\(name)")
         }
+    }
+
+    @Test(arguments: ReleaseSignature.allCases.filter { $0 != .valid }, [false, true])
+    @MainActor
+    private func releasesWithoutAValidSignatureAreNeverInstalled(
+        signature: ReleaseSignature,
+        automatically: Bool
+    ) async throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let applicationURL = try makeApplication(version: "1.4.0", in: directory.appending(path: "Installed"))
+        let updater = Updater(
+            defaults: isolatedDefaults(named: "\(#function).\(signature).\(automatically)"),
+            currentVersion: "1.4.0",
+            applicationURL: applicationURL,
+            bundleIdentifier: Self.bundleIdentifier,
+            latestReleaseURL: try publish(version: "1.5.0", releaseSignature: signature, in: directory),
+            downloadsURL: directory,
+            signingPublicKeys: Self.signingPublicKeys
+        )
+        var preparedCount = 0
+        updater.onUpdatePrepared = { preparedCount += 1 }
+        updater.automaticallyInstallsUpdates = automatically
+
+        await updater.checkForUpdates()
+        if !automatically {
+            #expect(updater.phase == .idle)
+            await updater.prepareUpdate()
+        }
+
+        switch signature {
+        case .missing:
+            #expect(updater.phase == .failed(UpdateError.missingReleaseSignature.localizedDescription))
+        case .notUploaded:
+            guard case .failed = updater.phase else {
+                Issue.record("Unexpected phase \(updater.phase)")
+                break
+            }
+        default:
+            #expect(updater.phase == .failed(UpdateError.invalidReleaseSignature.localizedDescription))
+        }
+        #expect(preparedCount == 0)
+        try updater.installPreparedUpdate()
+        #expect(try version(of: applicationURL) == "1.4.0")
+        // The launcher and the settings open this page once Beacon cannot install the update itself.
+        #expect(!updater.canInstallUpdate)
+        #expect(updater.release?.pageURL == URL(string: "https://github.com/dhkey/Beacon/releases/tag/v1.5.0"))
     }
 
     @MainActor
@@ -171,16 +300,18 @@ struct UpdaterTests {
         )
     }
 
-    /// Publishes a release the way the release workflow does: a zipped, ad-hoc signed `Beacon.app` and its digest.
+    /// Publishes a release the way the release workflow and `publish-release.sh` do: a zipped, ad-hoc signed
+    /// `Beacon.app`, its digest, and its signature.
     private func publish(
         version: String,
         applicationVersion: String? = nil,
         bundleIdentifier: String = Self.bundleIdentifier,
         signature: Signature = .valid,
         digest: String? = nil,
+        releaseSignature: ReleaseSignature = .valid,
         in directory: URL
     ) throws -> URL {
-        let releaseURL = directory.appending(path: "Release", directoryHint: .isDirectory)
+        let releaseURL = directory.appending(path: "v\(version)", directoryHint: .isDirectory)
         let applicationURL = try makeApplication(
             version: applicationVersion ?? version,
             bundleIdentifier: bundleIdentifier,
@@ -189,13 +320,37 @@ struct UpdaterTests {
         )
         let archiveURL = releaseURL.appending(path: "Beacon-v\(version).zip")
         try run("/usr/bin/ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", applicationURL.path, archiveURL.path)
-        let archiveDigest = try run("/usr/bin/shasum", "-a", "256", archiveURL.path).prefix(64)
 
+        let signingKey = releaseSignature == .wrongKey ? Curve25519.Signing.PrivateKey() : Self.signingKey
+        let signatureData = switch releaseSignature {
+        case .empty: Data()
+        case .malformed: Data("not a signature".utf8)
+        default: try signingKey.signature(for: Data(contentsOf: archiveURL)).base64EncodedData()
+        }
+        let signatureURL = archiveURL.appendingPathExtension("sig")
+        if releaseSignature != .notUploaded {
+            try signatureData.write(to: signatureURL)
+        }
+        if releaseSignature == .tamperedArchive {
+            // Unpacking this would report a damaged archive, so the signature has to be checked first.
+            try Data("not the signed archive".utf8).write(to: archiveURL)
+        }
+
+        // Whoever can replace the archive on GitHub also gets a matching digest.
+        let archiveDigest = try run("/usr/bin/shasum", "-a", "256", archiveURL.path).prefix(64)
+        var assets: [(name: String, digest: String?)] = [
+            (archiveURL.lastPathComponent, digest ?? "sha256:\(archiveDigest)")
+        ]
+        if releaseSignature != .missing {
+            assets.append((signatureURL.lastPathComponent, nil))
+        }
         let feedURL = directory.appending(path: "latest.json")
-        try feed(tag: "v\(version)", assets: [
-            (archiveURL.lastPathComponent, archiveURL.absoluteString, digest ?? "sha256:\(archiveDigest)")
-        ]).write(to: feedURL)
+        try feed(tag: "v\(version)", assets: assets).write(to: feedURL)
         return feedURL
+    }
+
+    private static func publicKey(of key: Curve25519.Signing.PrivateKey) -> String {
+        key.publicKey.rawRepresentation.base64EncodedString()
     }
 
     private func makeApplication(
@@ -236,12 +391,12 @@ struct UpdaterTests {
         return info?["CFBundleShortVersionString"] as? String
     }
 
-    private func feed(tag: String, assets: [(name: String, url: String, digest: String?)]) throws -> Data {
+    private func feed(tag: String, assets: [(name: String, digest: String?)]) throws -> Data {
         let feed: [String: Any] = [
             "tag_name": tag,
             "html_url": "https://github.com/dhkey/Beacon/releases/tag/\(tag)",
             "assets": assets.map { asset in
-                var object = ["name": asset.name, "browser_download_url": asset.url]
+                var object = ["name": asset.name, "browser_download_url": "https://example.com/\(asset.name)"]
                 object["digest"] = asset.digest
                 return object
             }
@@ -263,4 +418,21 @@ struct UpdaterTests {
         try #require(process.terminationStatus == 0, "\(executablePath) \(arguments.joined(separator: " "))")
         return String(decoding: data, as: UTF8.self)
     }
+}
+
+/// Answers every request with ten bytes and no `Content-Length`.
+private final class UnannouncedResponse: URLProtocol {
+    static let body = Data("0123456789".utf8)
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Self.body)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 }
