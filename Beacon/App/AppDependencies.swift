@@ -34,6 +34,7 @@ struct AppDependencies {
             calculations: CalculationSearch(exchangeRates: ExchangeRates()),
             clipboardHistory: clipboardHistory,
             terminal: terminal,
+            savedCommands: SavedCommandsStore(defaults: defaults),
             extensions: extensions,
             updater: updater,
             workspace: workspace

@@ -93,7 +93,9 @@ struct TerminalPageTests {
         try await waitUntil { terminal.programName == "vim" }
 
         model.toggleOptions()
-        #expect(model.optionsMenu?.options.map(\.title) == ["Back to All Results", "Open “~” in Terminal", "Stop “vim”"])
+        #expect(model.optionsMenu?.options.map(\.title) == [
+            "Back to All Results", "Save Command…", "Open “~” in Terminal", "Stop “vim”"
+        ])
         model.closeOptions()
         #expect(model.chooseOption(.leaveTerminal))
         #expect(!model.isShowingTerminal)

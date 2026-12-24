@@ -112,6 +112,7 @@ It is the shell of your macOS account with your own settings, so `Tab` completio
 
 - `Esc` goes back to all results while the shell waits for a command. While a program runs, the program gets `Esc`. `⌃[` always sends it, for shells with vi keys.
 - `⌘K` goes back to all results at any time, opens the current directory in Terminal, clears the output, or stops the running program.
+- To keep a command, press `⌘K` and choose **Save Command…**, or search for **Save Terminal Command**. Beacon suggests the last command, and you can change it before you save it. It becomes a row among your favorites, and `Return` runs it in the terminal. `⌘K` on the row deletes it.
 - Scroll, or press `⇧` with `Page Up` or `Page Down`, to see older output. Beacon keeps about 5,000 lines.
 - Select text with the mouse and press `⌘C` to copy it. Programs cannot use the mouse.
 

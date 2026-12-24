@@ -21,6 +21,15 @@ final class FavoritesStore {
         ids.contains(id)
     }
 
+    func add(_ id: String) {
+        guard !contains(id) else { return }
+        ids.append(id)
+    }
+
+    func remove(_ id: String) {
+        ids.removeAll { $0 == id }
+    }
+
     func toggle(_ id: String) {
         if let index = ids.firstIndex(of: id) {
             ids.remove(at: index)

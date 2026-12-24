@@ -20,6 +20,7 @@ extension LauncherModel {
             calculations: CalculationSearch(exchangeRates: exchangeRates ?? ExchangeRates(), locale: locale),
             clipboardHistory: clipboardHistory ?? ClipboardHistory(defaults: defaults),
             terminal: terminal ?? .isolated(),
+            savedCommands: SavedCommandsStore(defaults: defaults),
             extensions: extensions ?? ExtensionManager(),
             updater: updater ?? Updater(defaults: defaults),
             workspace: workspace

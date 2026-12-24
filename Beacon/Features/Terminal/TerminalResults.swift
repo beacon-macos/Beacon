@@ -20,6 +20,9 @@ enum TerminalResults {
         var options = [
             ResultOption(title: "Back to All Results", symbolName: "arrow.uturn.backward", action: .leaveTerminal),
             ResultOption(
+                title: "Save Command…", symbolName: "plus.square", action: .newCommand(session.recentCommand)
+            ),
+            ResultOption(
                 title: "Open “\(session.directoryName)” in Terminal",
                 symbolName: "macwindow",
                 action: .openFolder(session.directory, application: terminalBundleIdentifier)

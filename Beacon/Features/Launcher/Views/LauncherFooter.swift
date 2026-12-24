@@ -43,6 +43,10 @@ struct LauncherFooter: View {
                     KeyHint("⌘", "⌫", action: "uninstall", scheme: scheme)
                 }
             }
+        case .newCommand:
+            if !model.results.isEmpty {
+                KeyHint("↩", action: returnAction, scheme: scheme)
+            }
         case .clipboardHistory:
             if !model.results.isEmpty {
                 KeyHint("↩", action: returnAction, scheme: scheme)
@@ -85,6 +89,8 @@ struct LauncherFooter: View {
     private var returnAction: String {
         switch model.selectedResult?.target {
         case .copy, .clipboardEntry: "copy"
+        case .savedCommand: "run"
+        case .saveCommand: "save"
         case .reloadExchangeRates: "try again"
         case .checkForUpdates: "check"
         case .update: model.updater.canInstallUpdate ? "update" : "download"

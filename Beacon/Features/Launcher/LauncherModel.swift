@@ -43,6 +43,7 @@ final class LauncherModel {
     private let terminal: TerminalSession
     let updater: Updater
     private let favorites: FavoritesStore
+    private let savedCommands: SavedCommandsStore
     private let calculations: CalculationSearch
     private let workspace: Workspace
 
@@ -58,6 +59,7 @@ final class LauncherModel {
         calculations: CalculationSearch,
         clipboardHistory: ClipboardHistory,
         terminal: TerminalSession,
+        savedCommands: SavedCommandsStore,
         extensions: ExtensionManager,
         updater: Updater,
         workspace: Workspace
@@ -67,6 +69,7 @@ final class LauncherModel {
         self.calculations = calculations
         self.clipboardHistory = clipboardHistory
         self.terminal = terminal
+        self.savedCommands = savedCommands
         self.extensions = extensions
         self.updater = updater
         self.workspace = workspace
@@ -201,6 +204,7 @@ extension LauncherModel {
         case .extensions: SearchMatcher.filtered(extensionListings, by: normalizedQuery)
         case .clipboardHistory: clipboardHistory.entries(matching: query).map(clipboardResults.result)
         case .terminal: [.terminal]
+        case .newCommand: SavedCommandResults.saving(query)
         }
         selectedIndex = min(selectedIndex, max(results.count - 1, 0))
 
@@ -233,6 +237,7 @@ extension LauncherModel {
     private func searchableResults() -> [LauncherResult] {
         LauncherResult.builtInCommands
             + [.update(from: updater)]
+            + savedCommands.commands.map(LauncherResult.savedCommand)
             + extensionCommands
             + applications.applications.map(LauncherResult.application)
     }
@@ -381,7 +386,11 @@ extension LauncherModel {
             ClipboardResults.options(for: entry)
         case .terminal:
             terminalSession.map(TerminalResults.options) ?? favorite
-        case .settings, .extensions, .clipboardHistory, .copy, .reloadExchangeRates, .checkForUpdates, .update:
+        case .savedCommand(let command):
+            favorite + SavedCommandResults.options(for: command)
+        case .saveCommand:
+            []
+        case .settings, .extensions, .clipboardHistory, .newCommand, .copy, .reloadExchangeRates, .checkForUpdates, .update:
             favorite
         }
     }
@@ -409,6 +418,10 @@ extension LauncherModel {
             terminalSession?.stopProgram()
         case .clearTerminal:
             terminalSession?.clear()
+        case .newCommand(let command):
+            openNewCommand(command)
+        case .deleteSavedCommand(let command):
+            deleteSavedCommand(command)
         case .moveToTrash(let url):
             moveToTrash(url, name: result.title)
         case .removeClipboardEntry(let entry):
@@ -479,6 +492,12 @@ extension LauncherModel {
             openClipboardHistory()
         case .terminal:
             openTerminal()
+        case .savedCommand(let command):
+            runSavedCommand(command)
+        case .newCommand:
+            openNewCommand()
+        case .saveCommand(let command):
+            saveCommand(command)
         case .extensionCommand(let extensionID, let commandID):
             runExtensionCommand(extensionID: extensionID, commandID: commandID)
         case .extensionListing(let listing):
@@ -555,6 +574,42 @@ extension LauncherModel {
         guard isShowingTerminal else { return }
         show(.home)
         errorMessage = message
+    }
+}
+
+// MARK: - Saved commands
+
+extension LauncherModel {
+    /// Opens the page that saves a command, with the one that the person probably means.
+    private func openNewCommand(_ command: String = "") {
+        show(.newCommand)
+        query = command
+    }
+
+    /// Saves the command and shows it among the favorites, where it is only one key away.
+    private func saveCommand(_ command: String) {
+        savedCommands.add(command)
+        let id = LauncherResult.savedCommand(command).id
+        favorites.add(id)
+        show(.home)
+        selectedIndex = results.firstIndex { $0.id == id } ?? 0
+    }
+
+    private func deleteSavedCommand(_ command: String) {
+        savedCommands.remove(command)
+        favorites.remove(LauncherResult.savedCommand(command).id)
+        rebuildResults()
+    }
+
+    /// The terminal can run only one program, which would take the command for its own input.
+    private func runSavedCommand(_ command: String) {
+        guard !terminal.isRunningProgram else {
+            errorMessage = "“\(terminal.programName ?? "A program")” still runs in Quick Terminal. "
+                + "End it to run “\(command)”."
+            return
+        }
+        show(.terminal(terminal))
+        terminal.run(command)
     }
 }
 

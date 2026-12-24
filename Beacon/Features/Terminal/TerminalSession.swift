@@ -26,6 +26,7 @@ final class TerminalSession {
     @ObservationIgnored private var statusCheck: Task<Void, Never>?
     /// The program that was asked to stop, which is not asked a second time.
     @ObservationIgnored private var stoppedGroup: pid_t?
+    @ObservationIgnored private var commandReader = TerminalCommandReader()
 
     init(
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
@@ -64,10 +65,16 @@ final class TerminalSession {
         directoryPath == "~" ? "~" : directory.lastPathComponent
     }
 
+    /// The command that is being typed or ran last, as far as the screen tells, or an empty string.
+    var recentCommand: String {
+        commandReader.command(on: screen)
+    }
+
     /// Starts the shell unless it runs already.
     func start() {
         guard terminal == nil else { return }
         screen = TerminalScreen(size: size)
+        commandReader = TerminalCommandReader()
         directory = homeDirectory
         startDate = .now
         do {
@@ -81,6 +88,7 @@ final class TerminalSession {
             let publisher = TerminalScreenPublisher(size: size) { [weak self, weak terminal] screen in
                 guard let self, let terminal, terminal === self.terminal else { return }
                 self.screen = screen
+                commandReader.screenDidChange(to: screen)
                 updateStatus()
                 checkStatusLater()
             }
@@ -104,6 +112,9 @@ final class TerminalSession {
 
     /// Passes typed text or keys to the shell or the program that runs in it.
     func send(_ input: String) {
+        if !isRunningProgram {
+            commandReader.willSend(input, on: screen)
+        }
         terminal?.write(Data(input.utf8))
     }
 
@@ -111,6 +122,19 @@ final class TerminalSession {
     func type(_ command: String) {
         guard !command.isEmpty, !isRunningProgram else { return }
         send(String(command.map { $0.isNewline ? " " : $0 }))
+    }
+
+    /// Runs a command in place of what is typed already, and starts the shell if necessary.
+    func run(_ command: String) {
+        guard !isRunningProgram else { return }
+        if isRunning {
+            // Goes to the end of the line and deletes it. In zsh and bash, ⌃Y brings it back.
+            send("\u{5}\u{15}")
+        } else {
+            start()
+        }
+        send(TerminalKeys.input(forPasted: command, isBracketed: screen.bracketsPastedText))
+        send("\r")
     }
 
     /// Asks the running program to end. Trying again ends it without asking.

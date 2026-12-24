@@ -18,6 +18,8 @@ struct ResultOption: Hashable {
         case leaveTerminal
         case stopTerminalProgram
         case clearTerminal
+        case newCommand(String)
+        case deleteSavedCommand(String)
     }
 
     let title: String
