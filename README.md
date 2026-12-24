@@ -50,7 +50,7 @@ xcodebuild -project Beacon.xcodeproj -scheme Beacon -configuration Debug build
 
 ## Releases
 
-Every push and pull request to `master` is built and tested by GitHub Actions. Every merge to `master` that contains a releasable change automatically creates a GitHub Release containing universal DMG, PKG, and ZIP packages.
+GitHub Actions runs the unit tests on every pull request to `master`, and tests and builds every push to it. Every merge to `master` that contains a releasable change automatically creates a GitHub Release containing universal DMG, PKG, and ZIP packages.
 
 ### How the version is chosen
 

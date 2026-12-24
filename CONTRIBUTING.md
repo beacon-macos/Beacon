@@ -143,4 +143,4 @@ The title is the squash-merge commit message, so it must stand on its own in the
 - Keep each pull request focused on one concern.
 - Confirm that the project builds and tests pass locally.
 
-GitHub Actions builds and tests every pull request targeting `master`. Merging a pull request into `master` publishes a release automatically when its title calls for one; contributors do not need to create release tags.
+GitHub Actions runs the unit tests on every pull request targeting `master`; the release packages are built after merging. Merging a pull request into `master` publishes a release automatically when its title calls for one; contributors do not need to create release tags.
