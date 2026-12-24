@@ -13,6 +13,7 @@ struct AppDependencies {
     let terminal: TerminalSession
     let extensions: ExtensionManager
     let updater: Updater
+    let setup: SetupModel
     let launcher: LauncherModel
 
     init(
@@ -28,6 +29,7 @@ struct AppDependencies {
         terminal = TerminalSession()
         extensions = ExtensionManager(directory: extensionsDirectory)
         updater = Updater(defaults: defaults)
+        setup = SetupModel(clipboardHistory: clipboardHistory, updater: updater, defaults: defaults)
         launcher = LauncherModel(
             favorites: FavoritesStore(defaults: defaults),
             applications: applications,
@@ -63,6 +65,7 @@ extension AppDependencies {
         let suiteName = "BeaconUITests"
         let defaults = UserDefaults(suiteName: suiteName)!
         defaults.removePersistentDomain(forName: suiteName)
+        defaults.set(environment["BEACON_UI_TEST_FIRST_LAUNCH"] != "1", forKey: SetupModel.isFinishedKey)
         if let favoriteIDs = environment["BEACON_UI_TEST_FAVORITE_IDS"] {
             defaults.set(favoriteIDs.split(separator: "\n").map(String.init), forKey: FavoritesStore.key)
         }

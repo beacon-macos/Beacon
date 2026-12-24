@@ -48,6 +48,10 @@ final class ClipboardHistory {
         }
     }
 
+    var hasSavedHistory: Bool {
+        FileManager.default.fileExists(atPath: storageURL.path)
+    }
+
     var onChange: (() -> Void)?
 
     private let pasteboard: NSPasteboard
