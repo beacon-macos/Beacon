@@ -2,6 +2,7 @@ import SwiftUI
 
 /// The keys that work on the open page, and the settings button.
 struct LauncherFooter: View {
+    @State private var isSettingsButtonHovered = false
     let model: LauncherModel
     let scheme: ColorScheme
 
@@ -48,17 +49,26 @@ struct LauncherFooter: View {
         Button(action: model.openSettings) {
             Text("settings")
                 .foregroundStyle(
-                    model.isSettingsButtonSelected ? Color.beaconCanvas(scheme) : Color.beaconMuted(scheme)
+                    isSettingsButtonHighlighted ? Color.beaconCanvas(scheme) : Color.beaconMuted(scheme)
                 )
                 .padding(.horizontal, 14)
                 .frame(maxHeight: .infinity)
-                .background(model.isSettingsButtonSelected ? Color.beaconAccent(scheme) : .clear)
+                .background(isSettingsButtonHighlighted ? Color.beaconAccent(scheme) : .clear)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { isSettingsButtonHovered = $0 }
+        // Hiding the panel under the pointer may not end the hover, so each presentation starts without it.
+        .onReceive(NotificationCenter.default.publisher(for: .beaconDidShow)) { _ in
+            isSettingsButtonHovered = false
+        }
         .accessibilityLabel("Settings")
         .accessibilityIdentifier("openSettingsButton")
         .accessibilityAddTraits(model.isSettingsButtonSelected ? .isSelected : [])
+    }
+
+    private var isSettingsButtonHighlighted: Bool {
+        model.isSettingsButtonSelected || isSettingsButtonHovered
     }
 
     private var returnAction: String {
