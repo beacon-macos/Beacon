@@ -33,7 +33,8 @@ The code is organized in vertical slices: everything a feature needs, from its l
 - `Beacon/Shared/`: the palette, font, and controls, and `Workspace`, which wraps `NSWorkspace`
 - `BeaconTests/`: unit tests using Swift Testing, in the same folders as the features; `Support/` has shared helpers
 - `BeaconUITests/`: UI test target
-- `.github/workflows/build-and-release.yml`: CI tests, builds, and automatic releases on merges to `master`
+- `.github/workflows/build-and-release.yml`: CI tests, builds, the Release Please pull request, and publishing a release when that pull request is merged
+- `release-please-config.json`, `.release-please-manifest.json`: Release Please settings and the last released version; Release Please updates the manifest and `CHANGELOG.md`
 
 How the parts work together:
 
