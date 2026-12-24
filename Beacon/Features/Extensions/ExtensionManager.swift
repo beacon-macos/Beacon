@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Observation
 
@@ -27,7 +28,12 @@ final class ExtensionManager {
         let version: String
         let icon: ExtensionIcon?
         let isInstalled: Bool
+        /// What the installed version may do, or what the version in the catalog may do if it can be installed.
+        let permissions: ExtensionPermissions
     }
+
+    /// Extensions are a few kilobytes; anything this large is not one.
+    private nonisolated static let maximumDownloadSize = 1_000_000
 
     nonisolated static let repositoryName = "dhkey/extensions"
     nonisolated static let repositoryURL = URL(string: "https://raw.githubusercontent.com/\(repositoryName)/master/")!
@@ -77,7 +83,10 @@ final class ExtensionManager {
                 description: manifest?.description ?? entry.description,
                 version: manifest?.version ?? entry.version,
                 icon: manifest?.icon ?? entry.icon,
-                isInstalled: manifest != nil
+                isInstalled: manifest != nil,
+                permissions: (manifest == nil || isUpdateAvailable(for: entry.id)
+                    ? entry.permissions
+                    : manifest?.permissions) ?? ExtensionPermissions()
             )
         }
         let catalogIDs = Set(catalog.map(\.id))
@@ -91,7 +100,8 @@ final class ExtensionManager {
                     description: manifest.description,
                     version: manifest.version,
                     icon: manifest.icon,
-                    isInstalled: true
+                    isInstalled: true,
+                    permissions: manifest.permissions ?? ExtensionPermissions()
                 )
             }
         return catalogListings + installedOnlyListings
@@ -134,8 +144,12 @@ final class ExtensionManager {
         defer { busyExtensionIDs.remove(id) }
 
         do {
+            // The catalog entry is what the person saw, so exactly the files it describes are installed.
+            guard let entry = catalog.first(where: { $0.id == id }), let digests = entry.sha256 else {
+                throw ExtensionError.download("“\(id)” is not in the extension catalog.")
+            }
             let folderURL = repositoryURL.appending(path: "extensions/\(id)", directoryHint: .isDirectory)
-            let manifestData = try await download(folderURL.appending(path: "manifest.json"))
+            let manifestData = try await download(folderURL.appending(path: "manifest.json"), sha256: digests.manifest)
             let manifest: ExtensionManifest
             do {
                 manifest = try JSONDecoder().decode(ExtensionManifest.self, from: manifestData)
@@ -146,7 +160,10 @@ final class ExtensionManager {
             guard manifest.id == id else {
                 throw ExtensionError.invalidManifest("The manifest identifier “\(manifest.id)” does not match “\(id)”.")
             }
-            let script = try await download(folderURL.appending(path: manifest.main))
+            guard manifest.version == entry.version, manifest.permissions == entry.permissions else {
+                throw ExtensionError.invalidManifest("The manifest does not match the catalog.")
+            }
+            let script = try await download(folderURL.appending(path: manifest.main), sha256: digests.main)
             try store(manifestData: manifestData, script: script, for: manifest)
             loadInstalledExtensions()
         } catch {
@@ -187,6 +204,17 @@ final class ExtensionManager {
         }
     }
 
+    private func download(_ url: URL, sha256: String) async throws -> Data {
+        let data = try await download(url)
+        let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        guard digest == sha256 else {
+            throw ExtensionError.download(
+                "\(url.lastPathComponent) is not the reviewed version. Try again in a few minutes."
+            )
+        }
+        return data
+    }
+
     private func download(_ url: URL) async throws -> Data {
         let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         let data: Data
@@ -198,6 +226,9 @@ final class ExtensionManager {
         }
         if let response = response as? HTTPURLResponse, response.statusCode != 200 {
             throw ExtensionError.download("\(url.lastPathComponent) returned HTTP \(response.statusCode).")
+        }
+        guard data.count <= Self.maximumDownloadSize else {
+            throw ExtensionError.download("\(url.lastPathComponent) is too large.")
         }
         return data
     }

@@ -128,7 +128,7 @@ Extensions add commands to the launcher. Manage them on the launcher's **Extensi
 
 For example, the **Visual Studio Code** extension adds an **Open Recent Project** command. Run it, type to filter your recent projects and workspaces, and press `Return` to open the selected one in Visual Studio Code. Press `Esc` to go back to all results.
 
-Extensions are JavaScript files that Beacon runs with access to your files, so install only extensions you trust.
+Extensions are JavaScript files that Beacon runs without network access. Each one lists the files it reads, the applications it opens items in, and the sites it links to; the Extensions page shows that list before you install or update the extension, and Beacon refuses everything else. Extensions can never ask for the data of browsers, password managers, or messengers, open items in a terminal, or run applications and scripts. Beacon installs only files that match the checksums in the extension catalog.
 
 ## Contributing
 

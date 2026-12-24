@@ -25,6 +25,7 @@ nonisolated struct ExtensionManifest: Codable, Hashable, Sendable {
     var icon: ExtensionIcon?
     let main: String
     let commands: [Command]
+    var permissions: ExtensionPermissions?
 
     func validate() throws {
         guard Self.isValidIdentifier(id) else {
@@ -42,6 +43,7 @@ nonisolated struct ExtensionManifest: Codable, Hashable, Sendable {
         for command in commands where !Self.isValidIdentifier(command.id) {
             throw ExtensionError.invalidManifest("“\(command.id)” is not a valid command identifier.")
         }
+        try permissions?.validate()
     }
 
     static func isValidIdentifier(_ value: String) -> Bool {
@@ -59,6 +61,14 @@ nonisolated struct ExtensionCatalog: Decodable, Sendable {
         let description: String
         let version: String
         var icon: ExtensionIcon?
+        var permissions: ExtensionPermissions?
+        /// SHA-256 digests, in lowercase hexadecimal, of the files that were reviewed.
+        var sha256: Digests?
+    }
+
+    struct Digests: Decodable, Hashable, Sendable {
+        let manifest: String
+        let main: String
     }
 
     let extensions: [Entry]

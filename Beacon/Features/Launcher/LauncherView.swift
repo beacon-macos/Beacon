@@ -17,6 +17,7 @@ struct LauncherView: View {
             if model.isShowingExtensions {
                 ExtensionsNotice(
                     extensions: model.extensions,
+                    selectedListing: model.selectedExtensionListing,
                     showsCatalogError: !model.results.isEmpty,
                     scheme: scheme,
                     onRetry: model.refreshExtensionCatalog
