@@ -300,7 +300,7 @@ struct UpdaterTests {
         )
     }
 
-    /// Publishes a release the way the release workflow and `publish-release.sh` do: a zipped, ad-hoc signed
+    /// Publishes a release the way the release workflow does: a zipped, ad-hoc signed
     /// `Beacon.app`, its digest, and its signature.
     private func publish(
         version: String,

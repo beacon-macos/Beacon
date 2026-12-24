@@ -192,7 +192,7 @@ jobs:
           name: Beacon-build
           path: dist
 
-      # The packages go first, so scripts/publish-release.sh can finish the draft if signing fails.
+      # The packages go first, so the draft only lacks its signature if signing fails.
       - name: Upload packages to the draft
         env:
           GH_TOKEN: ${{ github.token }}
