@@ -247,7 +247,7 @@ struct SettingsView: View {
         ]
     }
 
-    private func settingsCard<Content: View>(
+    private func settingsSection<Content: View>(
         title: String,
         @ViewBuilder content: () -> Content
     ) -> some View {
