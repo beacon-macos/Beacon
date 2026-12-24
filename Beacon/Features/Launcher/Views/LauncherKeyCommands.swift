@@ -14,7 +14,7 @@ struct LauncherKeyCommands: ViewModifier {
             .onKeyPress(.leftArrow, phases: [.down, .repeat]) { moveToButton(by: -1, $0) }
             .onKeyPress(.rightArrow, phases: [.down, .repeat]) { moveToButton(by: 1, $0) }
             .onKeyPress(.return, phases: [.down, .repeat], action: run)
-            .onKeyPress("k", phases: .down, action: toggleFavorite)
+            .onKeyPress(phases: .down, action: toggleOptions)
     }
 
     /// ⌘⌫ deletes the selected item, and ⌫ in an empty search field leaves the page.
@@ -30,9 +30,9 @@ struct LauncherKeyCommands: ViewModifier {
         return .handled
     }
 
-    /// The arrows move the selection, and with ⌥ they reorder favorites.
+    /// The arrows move the selection, and with ⌥ they reorder favorites unless the options are shown.
     private func move(by offset: Int, _ keyPress: KeyPress) -> KeyPress.Result {
-        if keyPress.modifiers.contains(.option), model.canReorderFavoriteForSelection {
+        if keyPress.modifiers.contains(.option), model.optionsMenu == nil, model.canReorderFavoriteForSelection {
             model.moveFavoriteForSelection(by: offset)
         } else {
             model.moveSelection(by: offset)
@@ -42,7 +42,8 @@ struct LauncherKeyCommands: ViewModifier {
 
     /// → goes from the end of the query to the buttons of the selected extension, and ← goes back.
     private func moveToButton(by offset: Int, _ keyPress: KeyPress) -> KeyPress.Result {
-        guard keyPress.modifiers.isDisjoint(with: [.command, .option, .shift, .control]),
+        guard model.optionsMenu == nil,
+              keyPress.modifiers.isDisjoint(with: [.command, .option, .shift, .control]),
               model.selectedExtensionButton != nil || isInsertionPointAtEnd else { return .ignored }
         return model.moveExtensionButtonSelection(by: offset) ? .handled : .ignored
     }
@@ -56,15 +57,20 @@ struct LauncherKeyCommands: ViewModifier {
     private func run(_ keyPress: KeyPress) -> KeyPress.Result {
         // Holding Return must not confirm what the first press only asked about.
         guard keyPress.phase == .down else { return .handled }
-        guard model.isSettingsButtonSelected || model.selectedExtensionButton != nil || model.isQueryBlank else {
+        guard model.optionsMenu != nil || model.isSettingsButtonSelected || model.selectedExtensionButton != nil
+                || model.isQueryBlank else {
             return .ignored
         }
         model.runSelected()
         return .handled
     }
 
-    private func toggleFavorite(_ keyPress: KeyPress) -> KeyPress.Result {
-        guard keyPress.modifiers.contains(.command) else { return .ignored }
-        return model.toggleFavoriteForSelection() ? .handled : .ignored
+    /// ⌘K shows the options or closes them.
+    private func toggleOptions(_ keyPress: KeyPress) -> KeyPress.Result {
+        // SwiftUI reports the letter without ⌘, which is not a Latin one in layouts such as Ukrainian.
+        guard keyPress.modifiers.contains(.command),
+              keyPress.key == "k" || NSApp.currentEvent?.characters == "k" else { return .ignored }
+        model.toggleOptions()
+        return .handled
     }
 }

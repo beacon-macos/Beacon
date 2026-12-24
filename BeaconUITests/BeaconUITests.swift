@@ -28,6 +28,13 @@ final class BeaconUITests: XCTestCase {
         XCTAssertTrue(settingsResult.waitForExistence(timeout: 2))
 
         searchField.typeKey("k", modifierFlags: .command)
+        let favoriteOption = app.buttons.matching(identifier: "resultOption").firstMatch
+        XCTAssertTrue(favoriteOption.waitForExistence(timeout: 2))
+        XCTAssertEqual(favoriteOption.label, "Remove from Favorites")
+        XCTAssertTrue(favoriteOption.isSelected)
+        searchField.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(favoriteOption.waitForNonExistence(timeout: 2))
+        XCTAssertTrue(settingsResult.exists)
         searchField.typeKey("a", modifierFlags: .command)
         searchField.typeKey(.delete, modifierFlags: [])
 

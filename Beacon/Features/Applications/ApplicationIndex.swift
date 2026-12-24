@@ -58,6 +58,13 @@ final class ApplicationIndex {
         }
     }
 
+    /// Forgets a deleted application without waiting for the next refresh.
+    func remove(_ url: URL) {
+        let id = InstalledApplication(url: url).id
+        applications.removeAll { $0.id == id }
+        onChange?()
+    }
+
     /// Makes the applications searchable before their icons load, and returns the ones that need a new icon.
     private func update(with installed: [InstalledApplication]) -> [InstalledApplication] {
         let known = Dictionary(uniqueKeysWithValues: applications.map { ($0.id, $0) })

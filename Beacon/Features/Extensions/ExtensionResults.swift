@@ -31,7 +31,7 @@ struct ExtensionResults {
                 symbolName: item.icon?.symbol ?? "circle.fill",
                 tint: .blue,
                 icon: image(for: item.icon),
-                target: .extensionAction(item.action)
+                target: .extensionItem(item)
             )
         }
     }
@@ -45,6 +45,55 @@ struct ExtensionResults {
             tint: .blue,
             icon: image(for: listing.icon),
             target: .extensionListing(listing)
+        )
+    }
+
+    /// The extension's own options, followed by the ones for the file or address that the item opens.
+    func options(for item: ExtensionItem) -> [ResultOption] {
+        let customOptions = (item.options ?? []).prefix(ExtensionItem.maximumOptionCount).map { option in
+            ResultOption(
+                title: option.title,
+                symbolName: option.icon?.symbol ?? "arrow.up.forward",
+                icon: image(for: option.icon),
+                action: .extensionAction(option.action)
+            )
+        }
+        guard case .open(let target, _) = item.action, let url = ExtensionAction.url(forTarget: target) else {
+            return customOptions
+        }
+        return customOptions + ResultOption.options(for: url)
+    }
+
+    static func options(
+        for listing: ExtensionManager.Listing,
+        isUpdateAvailable: Bool,
+        isShowingPermissions: Bool
+    ) -> [ResultOption] {
+        var options: [ResultOption] = []
+        if !listing.isInstalled || isUpdateAvailable {
+            options.append(ResultOption(
+                title: listing.isInstalled ? "Update" : "Install",
+                symbolName: "arrow.down.circle",
+                action: .installExtension(listing)
+            ))
+        }
+        options.append(ResultOption(
+            title: isShowingPermissions ? "Hide Permissions" : "Show Permissions",
+            symbolName: "lock.shield",
+            action: .togglePermissions(listing)
+        ))
+        if listing.isInstalled {
+            options.append(uninstallOption(forExtension: listing.id))
+        }
+        return options
+    }
+
+    static func uninstallOption(forExtension id: String) -> ResultOption {
+        ResultOption(
+            title: "Uninstall Extension",
+            symbolName: "trash",
+            isDestructive: true,
+            action: .uninstallExtension(id: id)
         )
     }
 

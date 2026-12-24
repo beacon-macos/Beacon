@@ -62,7 +62,7 @@ The PKG provides a guided installer, while the ZIP contains the standalone appli
 | `⌥ Space` | Show or hide Beacon |
 | `↑` `↓` | Move through results |
 | `Return` | Open the selected result |
-| `⌘K` | Add the selected result to your favorites, or remove it |
+| `⌘K` | Show the options of the selected result, such as adding it to your favorites or moving an application to the Trash |
 | `⌥↑` `⌥↓` | Rearrange favorites |
 | `⌘⌫` | Delete the selected clipboard item, or uninstall the selected extension |
 | `→` `←` | Move through the buttons of the selected extension, and press one with `Return` |
@@ -90,7 +90,7 @@ Type a currency conversion in any language, such as `2$ in uah`, `100 евро �
 
 ## Clipboard history
 
-Beacon remembers the last 100 texts you copy. Search for **Clipboard History** and press `Return` to open it, type to filter the items, and press `Return` to copy the selected one back to the clipboard. Press `⌘⌫` to delete the selected item, and `Esc` to go back. Add **Clipboard History** to your favorites with `⌘K` to open it with a single `Return`.
+Beacon remembers the last 100 texts you copy. Search for **Clipboard History** and press `Return` to open it, type to filter the items, and press `Return` to copy the selected one back to the clipboard. Press `⌘⌫` to delete the selected item, and `Esc` to go back. Add **Clipboard History** to your favorites from its `⌘K` options to open it with a single `Return`.
 
 <p align="center">
   <picture>

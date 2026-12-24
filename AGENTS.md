@@ -39,7 +39,7 @@ The code is organized in vertical slices: everything a feature needs, from its l
 
 How the parts work together:
 
-- A feature describes what it offers as `LauncherResult`s. To add one, create its results in the feature's folder, add a `LauncherTarget` case for what running it does, and handle that case in `LauncherModel`.
+- A feature describes what it offers as `LauncherResult`s. To add one, create its results in the feature's folder, add a `LauncherTarget` case for what running it does, and handle that case in `LauncherModel`. What else can be done with a result is a `ResultOption`, listed by ⌘K: create the options next to the results and return them from `LauncherModel.options(for:)`.
 - Types receive their dependencies in `init` and do not reach for other services themselves. Create new services in `AppDependencies`.
 - Tests build a launcher with `LauncherModel(defaults:…)` from `BeaconTests/Support` and replace only the services they are about. `WorkspaceSpy` records what would be opened.
 

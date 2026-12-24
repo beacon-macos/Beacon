@@ -82,6 +82,9 @@ nonisolated enum ExtensionRuntime {
         }
         for item in items {
             try access.validate(item.action)
+            for option in item.options ?? [] {
+                try access.validate(option.action)
+            }
         }
         return items
     }

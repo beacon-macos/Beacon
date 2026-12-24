@@ -8,9 +8,17 @@ struct LauncherFooter: View {
 
     var body: some View {
         HStack(spacing: 18) {
-            hints
-            if model.isShowingPage {
-                KeyHint("esc", action: model.listingIDShowingPermissions == nil ? "back" : "close", scheme: scheme)
+            if let menu = model.optionsMenu {
+                KeyHint("↩", action: menu.isConfirming ? "confirm" : "choose", scheme: scheme)
+                KeyHint("esc", action: "close", scheme: scheme)
+            } else {
+                hints
+                if model.hasOptionsForSelection {
+                    KeyHint("⌘", "K", action: "options", scheme: scheme)
+                }
+                if model.isShowingPage {
+                    KeyHint("esc", action: model.listingIDShowingPermissions == nil ? "back" : "close", scheme: scheme)
+                }
             }
             Spacer()
             settingsButton
@@ -23,10 +31,7 @@ struct LauncherFooter: View {
     @ViewBuilder
     private var hints: some View {
         switch model.page {
-        case .home:
-            KeyHint("↩", action: returnAction, scheme: scheme)
-            KeyHint("⌘", "K", action: "favorite", scheme: scheme)
-        case .extensionCommand:
+        case .home, .extensionCommand:
             KeyHint("↩", action: returnAction, scheme: scheme)
         case .extensions:
             if let listing = model.selectedExtensionListing {

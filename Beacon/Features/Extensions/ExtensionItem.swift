@@ -39,8 +39,19 @@ nonisolated enum ExtensionAction: Decodable, Hashable, Sendable {
 }
 
 nonisolated struct ExtensionItem: Decodable, Hashable, Sendable {
+    /// Something else that can be done with the item, listed by ⌘K.
+    struct Option: Decodable, Hashable, Sendable {
+        let title: String
+        var icon: ExtensionIcon?
+        let action: ExtensionAction
+    }
+
+    /// As many as fit in the launcher together with the options that Beacon adds.
+    static let maximumOptionCount = 8
+
     let title: String
     var subtitle: String?
     var icon: ExtensionIcon?
     let action: ExtensionAction
+    var options: [Option]?
 }

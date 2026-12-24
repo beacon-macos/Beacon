@@ -14,6 +14,8 @@ final class LauncherModel {
         didSet {
             // The search field writes its text back on Return; keep the selection when nothing changed.
             guard query != oldValue else { return }
+            closeOptions()
+            errorMessage = nil
             selectFirstResult()
             rebuildResults()
         }
@@ -26,6 +28,10 @@ final class LauncherModel {
     private(set) var selectedExtensionButton: ExtensionButton?
     /// The extension whose permissions are shown below its row on the Extensions page.
     private(set) var listingIDShowingPermissions: String?
+    /// The options of a result while they are shown.
+    private(set) var optionsMenu: ResultOptionsMenu?
+    /// Why the last option that was chosen failed.
+    private(set) var errorMessage: String?
 
     @ObservationIgnored var onPresent: (() -> Void)?
     @ObservationIgnored var onDismiss: (() -> Void)?
@@ -126,9 +132,12 @@ extension LauncherModel {
         onOpenSettings?()
     }
 
-    /// Closes the permissions of an extension, leaves the open page, or dismisses the launcher when none is open.
+    /// Closes the options or the permissions of an extension, leaves the open page, or dismisses the launcher when
+    /// none is open.
     func goBack() {
-        if listingIDShowingPermissions != nil {
+        if optionsMenu != nil {
+            closeOptions()
+        } else if listingIDShowingPermissions != nil {
             listingIDShowingPermissions = nil
         } else if isShowingPage {
             show(.home)
@@ -144,6 +153,8 @@ extension LauncherModel {
     private func show(_ page: LauncherPage) {
         self.page = page
         listingIDShowingPermissions = nil
+        closeOptions()
+        errorMessage = nil
         query = ""
         selectFirstResult()
         rebuildResults()
@@ -177,6 +188,11 @@ extension LauncherModel {
         if let selectedExtensionButton,
            listing?.id != previousListingID || !extensionButtons(of: listing).contains(selectedExtensionButton) {
             self.selectedExtensionButton = nil
+        }
+
+        // The options describe the result as it was when they were opened.
+        if let result = optionsMenu?.result, results.first(where: { $0.id == result.id })?.target != result.target {
+            closeOptions()
         }
     }
 
@@ -218,9 +234,13 @@ extension LauncherModel {
         return results[selectedIndex]
     }
 
-    /// Moves through the results and then to the settings button below them.
+    /// Moves through the results and then to the settings button below them, or through the options while they are shown.
     func moveSelection(by offset: Int) {
         guard offset != 0 else { return }
+        guard optionsMenu == nil else {
+            optionsMenu?.moveSelection(by: offset)
+            return
+        }
         selectedExtensionButton = nil
         guard !results.isEmpty else {
             if offset > 0 {
@@ -264,14 +284,11 @@ extension LauncherModel {
         favorites.contains(result.id)
     }
 
-    @discardableResult
-    func toggleFavoriteForSelection() -> Bool {
-        guard !isShowingPage, let selectedResult, selectedResult.canBeFavorite else { return false }
-        favorites.toggle(selectedResult.id)
+    private func toggleFavorite(_ result: LauncherResult) {
+        favorites.toggle(result.id)
         if isQueryBlank {
             rebuildResults()
         }
-        return true
     }
 
     func moveFavoriteForSelection(by offset: Int) {
@@ -287,11 +304,115 @@ extension LauncherModel {
     }
 }
 
+// MARK: - Options
+
+extension LauncherModel {
+    var hasOptionsForSelection: Bool {
+        selectedResult.map { !options(for: $0).isEmpty } ?? false
+    }
+
+    /// Shows the options of the selected result, or closes them.
+    func toggleOptions() {
+        if optionsMenu != nil {
+            closeOptions()
+        } else if let selectedResult {
+            errorMessage = nil
+            optionsMenu = ResultOptionsMenu(result: selectedResult, options: options(for: selectedResult))
+        }
+    }
+
+    func closeOptions() {
+        optionsMenu = nil
+    }
+
+    func selectOption(at index: Int) {
+        optionsMenu?.select(index)
+    }
+
+    /// Performs the selected option, or asks to choose it again when it needs a confirmation.
+    func chooseSelectedOption() {
+        guard let result = optionsMenu?.result, let action = optionsMenu?.chooseSelectedOption() else { return }
+        closeOptions()
+        perform(action, on: result)
+    }
+
+    /// The options that an extension or a feature adds come first, and the ones that delete something come last.
+    private func options(for result: LauncherResult) -> [ResultOption] {
+        let favorite = !isShowingPage && result.canBeFavorite
+            ? [ResultOption.toggleFavorite(isFavorite: isFavorite(result))]
+            : []
+        return switch result.target {
+        case .application(let url):
+            favorite + ApplicationResults.options(for: url)
+        case .url(let url):
+            favorite + ResultOption.options(for: url)
+        case .extensionCommand(let extensionID, _):
+            favorite + [ExtensionResults.uninstallOption(forExtension: extensionID)]
+        case .extensionItem(let item):
+            extensionResults.options(for: item)
+        case .extensionListing(let listing):
+            extensions.busyExtensionIDs.contains(listing.id) ? [] : ExtensionResults.options(
+                for: listing,
+                isUpdateAvailable: extensions.isUpdateAvailable(for: listing.id),
+                isShowingPermissions: listingIDShowingPermissions == listing.id
+            )
+        case .clipboardEntry(let entry):
+            ClipboardResults.options(for: entry)
+        case .settings, .extensions, .clipboardHistory, .copy, .reloadExchangeRates, .checkForUpdates, .update:
+            favorite
+        }
+    }
+
+    /// Options that lead out of the launcher dismiss it. The others change the results.
+    private func perform(_ action: ResultOption.Action, on result: LauncherResult) {
+        switch action {
+        case .toggleFavorite:
+            toggleFavorite(result)
+        case .showInFinder(let url):
+            workspace.showInFinder(url)
+            dismiss()
+        case .copy(let text):
+            clipboardHistory.copy(text)
+            dismiss()
+        case .extensionAction(let action):
+            perform(action)
+            dismiss()
+        case .moveToTrash(let url):
+            moveToTrash(url, name: result.title)
+        case .removeClipboardEntry(let entry):
+            clipboardHistory.remove(entry)
+        case .installExtension(let listing):
+            installOrUpdate(listing)
+        case .togglePermissions(let listing):
+            togglePermissions(of: listing)
+        case .uninstallExtension(let id):
+            extensions.uninstall(id)
+            // The Extensions page shows the error itself.
+            errorMessage = isShowingExtensions ? nil : extensions.errorMessage
+        }
+    }
+
+    private func moveToTrash(_ applicationURL: URL, name: String) {
+        Task {
+            do {
+                try await workspace.moveToTrash(applicationURL)
+                applications.remove(applicationURL)
+            } catch CocoaError.userCancelled {
+                // macOS asked for a password or a confirmation, and the person refused.
+            } catch {
+                errorMessage = "Couldn’t move “\(name)” to the Trash. \(error.localizedDescription)"
+            }
+        }
+    }
+}
+
 // MARK: - Running results
 
 extension LauncherModel {
     func runSelected() {
-        if isSettingsButtonSelected {
+        if optionsMenu != nil {
+            chooseSelectedOption()
+        } else if isSettingsButtonSelected {
             openSettings()
         } else if let selectedExtensionButton, let listing = selectedExtensionListing {
             press(selectedExtensionButton, of: listing)
@@ -309,8 +430,8 @@ extension LauncherModel {
         case .url(let url):
             workspace.open(url)
             dismiss()
-        case .extensionAction(let action):
-            perform(action)
+        case .extensionItem(let item):
+            perform(item.action)
             dismiss()
         case .clipboardEntry(let entry):
             clipboardHistory.copy(entry.text, source: entry.source)
@@ -361,6 +482,7 @@ extension LauncherModel {
 
     /// Deletes the selected clipboard entry or uninstalls the selected extension, depending on the open page.
     func deleteSelected() {
+        closeOptions()
         if isShowingExtensions {
             uninstallSelectedExtension()
         } else if isShowingClipboardHistory {

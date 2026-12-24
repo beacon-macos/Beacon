@@ -26,7 +26,7 @@ struct EmptyResultsView: View {
         switch model.page {
         case .home:
             if model.query.isEmpty && !isLoading {
-                Text("Search for an app or command, then press ⌘K")
+                Text("Search for an app or command, then press ⌘K to add it")
                     .font(.beacon(11.5))
                     .foregroundStyle(Color.beaconMuted(scheme))
             }

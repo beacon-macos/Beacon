@@ -23,6 +23,10 @@ final class ClipboardResults {
         )
     }
 
+    static func options(for entry: ClipboardHistory.Entry) -> [ResultOption] {
+        [ResultOption(title: "Delete", symbolName: "trash", isDestructive: true, action: .removeClipboardEntry(entry))]
+    }
+
     private func icon(for source: ClipboardHistory.Source?) -> NSImage? {
         guard let bundleIdentifier = source?.bundleIdentifier else { return nil }
         if let icon = iconsByBundleIdentifier[bundleIdentifier] { return icon }

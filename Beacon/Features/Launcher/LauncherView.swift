@@ -23,10 +23,11 @@ struct LauncherView: View {
                 )
                 BeaconRule(scheme: scheme)
             }
-            if model.results.isEmpty {
-                EmptyResultsView(model: model, scheme: scheme)
-            } else {
-                ResultsList(model: model, scheme: scheme)
+            results
+            if let errorMessage = model.errorMessage {
+                BeaconErrorMessage(message: errorMessage, scheme: scheme)
+                    .padding(10)
+                    .accessibilityIdentifier("launcherError")
             }
             BeaconRule(scheme: scheme)
             LauncherFooter(model: model, scheme: scheme)
@@ -44,6 +45,30 @@ struct LauncherView: View {
             Task { await focusSearch() }
         }
         .modifier(LauncherKeyCommands(model: model))
+    }
+
+    private var results: some View {
+        Group {
+            if model.results.isEmpty {
+                EmptyResultsView(model: model, scheme: scheme)
+            } else {
+                ResultsList(model: model, scheme: scheme)
+            }
+        }
+        .overlay {
+            if let menu = model.optionsMenu {
+                ResultOptionsView(
+                    menu: menu,
+                    scheme: scheme,
+                    onSelect: model.selectOption,
+                    onChoose: { index in
+                        model.selectOption(at: index)
+                        model.chooseSelectedOption()
+                    },
+                    onClose: model.closeOptions
+                )
+            }
+        }
     }
 
     /// The panel accepts focus only shortly after it appears.
