@@ -30,8 +30,11 @@ nonisolated enum ApplicationIcon {
         icon.draw(in: NSRect(x: 0, y: 0, width: pixelSize, height: pixelSize))
         NSGraphicsContext.restoreGraphicsState()
 
-        guard let image = context.makeImage() else { return icon }
-        return NSImage(cgImage: image, size: NSSize(width: pointSize, height: pointSize))
+        guard let bitmap = context.makeImage().map(NSBitmapImageRep.init(cgImage:)) else { return icon }
+        bitmap.size = NSSize(width: pointSize, height: pointSize)
+        let image = NSImage(size: bitmap.size)
+        image.addRepresentation(bitmap)
+        return image
     }
 
     /// Describes the icon style chosen in System Settings. Icons must be loaded again when it changes.
