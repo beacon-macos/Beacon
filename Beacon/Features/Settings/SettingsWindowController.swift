@@ -4,6 +4,8 @@ import SwiftUI
 /// Shows the settings in a borderless window, because the system title bar would draw over their own one.
 @MainActor
 final class SettingsWindowController: NSWindowController {
+    private let model: SettingsModel
+
     /// `makeContent` receives the action that closes the window.
     init(makeContent: (_ onClose: @escaping () -> Void) -> SettingsView) {
         let window = SettingsWindow(
@@ -17,10 +19,12 @@ final class SettingsWindowController: NSWindowController {
         window.hasShadow = true
         window.backgroundColor = BeaconColor.canvas.dynamicNSColor
 
+        let view = makeContent { [weak window] in window?.close() }
+        model = view.model
+        window.onKeyDown = view.model.handleKeyDown
+
         super.init(window: window)
-        let content = NSHostingController(rootView: makeContent { [weak window] in
-            window?.close()
-        })
+        let content = NSHostingController(rootView: view)
         content.sizingOptions = .preferredContentSize
         window.contentViewController = content
     }
@@ -32,6 +36,7 @@ final class SettingsWindowController: NSWindowController {
     func show() {
         guard let window else { return }
         if !window.isVisible {
+            model.clearSelection()
             window.layoutIfNeeded()
             window.center()
         }
@@ -42,6 +47,13 @@ final class SettingsWindowController: NSWindowController {
 
 /// Borderless windows ignore the keyboard and ⌘W by default.
 private final class SettingsWindow: NSWindow {
+    /// Returns whether it handled the key.
+    var onKeyDown: ((NSEvent) -> Bool)?
+
+    private var isRecordingShortcut: Bool {
+        (firstResponder as? ShortcutRecorderView)?.isRecording == true
+    }
+
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
 
@@ -51,15 +63,23 @@ private final class SettingsWindow: NSWindow {
             close()
             return true
         }
+        // macOS offers key combinations here first and may not send them on as key presses.
+        if !isRecordingShortcut, onKeyDown?(event) == true {
+            return true
+        }
         return super.performKeyEquivalent(with: event)
     }
 
-    /// SwiftUI does not pass Escape on to the window. The shortcut recorder keeps it to cancel recording.
+    /// Handles the keys here, because they must work whichever view has the focus, and SwiftUI does not pass
+    /// Escape on to the window. The shortcut recorder gets every key while it records.
     override func sendEvent(_ event: NSEvent) {
-        let isRecordingShortcut = (firstResponder as? ShortcutRecorderView)?.isRecording == true
-        if event.type == .keyDown, event.keyCode == 53, !isRecordingShortcut {
+        guard event.type == .keyDown, !isRecordingShortcut else {
+            super.sendEvent(event)
+            return
+        }
+        if event.keyCode == 53 {
             close()
-        } else {
+        } else if onKeyDown?(event) != true {
             super.sendEvent(event)
         }
     }

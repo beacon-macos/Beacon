@@ -103,7 +103,7 @@ Beacon skips passwords and other items that apps such as password managers mark 
 
 ## Extensions
 
-Extensions add commands to the launcher. Manage them on the launcher's **Extensions** page: search for **Manage Extensions**, or click **Manage Extensions** in Beacon Settings. Press `Return` to install or update the selected extension, `⌘⌫` to uninstall it, `→` to reach its buttons, such as the one that shows its permissions, and `Esc` to go back. Beacon downloads extensions from the [dhkey/extensions](https://github.com/dhkey/extensions) repository, which also documents how to write one.
+Extensions add commands to the launcher. Manage them on the launcher's **Extensions** page: search for **Manage Extensions**, or choose **Manage Extensions** under **Extensions** in Beacon Settings. Press `Return` to install or update the selected extension, `⌘⌫` to uninstall it, `→` to reach its buttons, such as the one that shows its permissions, and `Esc` to go back. Beacon downloads extensions from the [dhkey/extensions](https://github.com/dhkey/extensions) repository, which also documents how to write one.
 
 <p align="center">
   <picture>
@@ -124,7 +124,16 @@ Beacon comes in light and dark, and can follow the system.
 | --- | --- |
 | <img src="docs/images/launcher-light.png" alt="Beacon launcher in the light appearance"> | <img src="docs/images/launcher-dark.png" alt="Beacon launcher in the dark appearance"> |
 
-Open **Beacon Settings** from the launcher or the menu-bar item to choose the appearance, record a different global shortcut, and manage extensions, clipboard history, and updates. Close the window with its close button, `Esc`, or `⌘W`.
+Open **Beacon Settings** from the launcher or the menu-bar item to choose the appearance, record a different global shortcut, and manage extensions, clipboard history, and updates, each on its own tab.
+
+| Keys | Action |
+| --- | --- |
+| `←` `→` | Switch tabs, or choose the appearance when it is selected |
+| `⌘1` – `⌘5` | Open a tab directly |
+| `⌃Tab` `⌃⇧Tab` | Go to the next or previous tab |
+| `↓` `↑` | Move from the tabs through the settings, and back |
+| `Return` | Change the selected setting or press its button |
+| `Esc` `⌘W` | Close the window |
 
 <details>
 <summary><b>Show the settings window</b></summary>

@@ -1,21 +1,28 @@
 import SwiftUI
 
 struct UpdateSettingsSection: View {
-    @Bindable var updater: Updater
-    let scheme: ColorScheme
-    let onInstallUpdate: () -> Void
+    let model: SettingsModel
+
+    private var scheme: ColorScheme {
+        model.scheme
+    }
+
+    private var updater: Updater {
+        model.updater
+    }
 
     var body: some View {
-        SettingsSection(title: "Updates", scheme: scheme) {
+        VStack(alignment: .leading, spacing: 0) {
             SettingsRow(
                 title: "Install updates automatically",
                 detail: "Download new versions from GitHub and relaunch Beacon while you aren’t using it. When this is off, a new version appears as the last result in the launcher.",
                 scheme: scheme
             ) {
-                Toggle("Install updates automatically", isOn: $updater.automaticallyInstallsUpdates)
+                Toggle("Install updates automatically", isOn: Bindable(updater).automaticallyInstallsUpdates)
                     .labelsHidden()
                     .toggleStyle(BeaconToggleStyle(scheme: scheme))
                     .accessibilityIdentifier("automaticUpdatesToggle")
+                    .settingsControl(.automaticUpdates, in: model)
             }
 
             BeaconRule(scheme: scheme)
@@ -28,19 +35,19 @@ struct UpdateSettingsSection: View {
 
     @ViewBuilder
     private var statusControl: some View {
-        if updater.isChecking || [.downloading, .installed].contains(updater.phase) {
+        if updater.isBusy {
             ProgressView()
                 .controlSize(.small)
         } else if updater.release != nil {
-            Button(updater.canInstallUpdate ? "Update Now" : "Download", action: onInstallUpdate)
+            Button(updater.canInstallUpdate ? "Update Now" : "Download") { model.activate(.update) }
                 .buttonStyle(BeaconButtonStyle(scheme: scheme))
                 .accessibilityIdentifier("installUpdateButton")
+                .settingsControl(.update, in: model)
         } else {
-            Button("Check Now") {
-                Task { await updater.checkForUpdates() }
-            }
-            .buttonStyle(BeaconButtonStyle(scheme: scheme))
-            .accessibilityIdentifier("checkForUpdatesButton")
+            Button("Check Now") { model.activate(.update) }
+                .buttonStyle(BeaconButtonStyle(scheme: scheme))
+                .accessibilityIdentifier("checkForUpdatesButton")
+                .settingsControl(.update, in: model)
         }
     }
 

@@ -1,55 +1,54 @@
 import SwiftUI
 
 struct GeneralSettingsSection: View {
-    let appearance: AppearanceSettings
-    let shortcuts: ShortcutSettings
+    let model: SettingsModel
 
     private var scheme: ColorScheme {
-        appearance.colorScheme
+        model.scheme
+    }
+
+    private var shortcuts: ShortcutSettings {
+        model.shortcuts
     }
 
     var body: some View {
-        SettingsSection(title: "General", scheme: scheme) {
+        VStack(alignment: .leading, spacing: 0) {
             SettingsRow(
                 title: "Appearance",
                 detail: "Choose how Beacon looks, or follow the system setting.",
                 scheme: scheme
             ) {
-                ThemePicker(theme: animatedTheme, scheme: scheme)
+                ThemePicker(theme: Binding { model.appearance.theme } set: { model.select($0) }, scheme: scheme)
                     .accessibilityIdentifier("themePicker")
+                    .settingsControl(.theme, in: model)
             }
 
             BeaconRule(scheme: scheme)
 
             SettingsRow(
                 title: "Open shortcut",
-                detail: "Show or hide Beacon from anywhere in macOS. Click the field, then press a key combination or double-tap a modifier.",
+                detail: "Show or hide Beacon from anywhere in macOS. Click the field or press Return on it, then press a key combination or double-tap a modifier.",
                 scheme: scheme
             ) {
-                VStack(alignment: .trailing, spacing: 6) {
-                    ShortcutRecorder(shortcut: shortcuts.shortcut) { shortcuts.shortcut = $0 }
+                VStack(alignment: .trailing, spacing: 8) {
+                    ShortcutRecorder(
+                        shortcut: shortcuts.shortcut,
+                        isRecording: model.isRecordingShortcut,
+                        onRecordingChange: model.shortcutRecordingChanged
+                    ) { shortcuts.shortcut = $0 }
                         .frame(width: 190, height: 28)
                         .accessibilityIdentifier("shortcutRecorder")
+                        .settingsControl(.shortcut, in: model)
 
-                    Button("Reset to default") { shortcuts.shortcut = .default }
+                    Button("Reset to default") { model.activate(.resetShortcut) }
                         .buttonStyle(BeaconButtonStyle(scheme: scheme))
-                        .disabled(shortcuts.shortcut == .default)
+                        .settingsControl(.resetShortcut, in: model)
                 }
             }
 
             if let error = shortcuts.registrationError {
                 BeaconErrorMessage(message: error, scheme: scheme)
                     .padding(.bottom, 14)
-            }
-        }
-    }
-
-    private var animatedTheme: Binding<AppTheme> {
-        Binding {
-            appearance.theme
-        } set: { theme in
-            withAnimation(.easeInOut(duration: 0.25)) {
-                appearance.theme = theme
             }
         }
     }

@@ -1,27 +1,5 @@
 import SwiftUI
 
-/// A titled group of settings.
-struct SettingsSection<Content: View>: View {
-    let title: String
-    let scheme: ColorScheme
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                Text(title.lowercased())
-                    .font(.beacon(11.5, weight: .semibold))
-                    .foregroundStyle(Color.beaconAccent(scheme))
-                    .accessibilityAddTraits(.isHeader)
-                BeaconRule(scheme: scheme)
-            }
-
-            content
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-}
-
 /// A setting with its explanation on the left and its control on the right.
 struct SettingsRow<Control: View>: View {
     let title: String
@@ -45,5 +23,22 @@ struct SettingsRow<Control: View>: View {
             control
         }
         .padding(.vertical, 14)
+    }
+}
+
+extension View {
+    /// Disables the control while it has nothing to do, and frames it while the keyboard selects it.
+    func settingsControl(_ control: SettingsControl, in model: SettingsModel) -> some View {
+        let isSelected = model.selectedControl == control
+        return disabled(!model.isEnabled(control))
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+            .overlay {
+                if isSelected {
+                    Rectangle()
+                        .strokeBorder(Color.beaconAccent(model.scheme))
+                        .padding(-3)
+                        .allowsHitTesting(false)
+                }
+            }
     }
 }
