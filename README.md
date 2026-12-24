@@ -67,7 +67,7 @@ Release Please reads the Conventional Commits messages merged since the latest r
 
 1. Review the open pull request titled `chore(release): release X.Y.Z`. It stays up to date as more changes are merged.
 2. Merge it when you want to publish the release.
-3. Follow the run in [GitHub Actions](https://github.com/beacon-macos/Beacon/actions). It creates the tag and a draft release, builds the app with the matching version, uploads the packages, and then publishes the release.
+3. Follow the run in [GitHub Actions](https://github.com/dhkey/Beacon/actions). It creates the tag and a draft release, builds the app with the matching version, uploads the packages, and then publishes the release.
 
 If the build fails, the release stays a draft and Beacon does not offer it as an update. Rerun the failed jobs to finish publishing it. Do not create release tags by hand.
 
@@ -89,7 +89,7 @@ The PKG provides a guided installer, while the ZIP contains the standalone appli
 
 ## Updates
 
-Beacon checks the [latest GitHub Release](https://github.com/beacon-macos/Beacon/releases/latest) when it starts and every six hours. When a newer version is out, it appears as the last result in the launcher. Press `Return` on it to download the update, verify it, and relaunch Beacon with the new version. Search for **Check for Updates** to check right away.
+Beacon checks the [latest GitHub Release](https://github.com/dhkey/Beacon/releases/latest) when it starts and every six hours. When a newer version is out, it appears as the last result in the launcher. Press `Return` on it to download the update, verify it, and relaunch Beacon with the new version. Search for **Check for Updates** to check right away.
 
 Turn on **Install updates automatically** in Beacon Settings to download new versions in the background and relaunch Beacon while you are not using it. Beacon can replace itself only when it can write to its own application folder. Otherwise, such as after installing with the PKG, the update result opens the release page so you can download the new version yourself.
 
@@ -124,7 +124,7 @@ Beacon skips passwords and other items that apps such as password managers mark 
 
 ## Extensions
 
-Extensions add commands to the launcher. Manage them on the launcher's **Extensions** page: search for **Manage Extensions**, or click **Manage Extensions** in Beacon Settings. Press `Return` to install or update the selected extension, `⌘⌫` to uninstall it, and `Esc` to go back. Beacon downloads extensions from the [beacon-macos/extensions](https://github.com/beacon-macos/extensions) repository, which also documents how to write one.
+Extensions add commands to the launcher. Manage them on the launcher's **Extensions** page: search for **Manage Extensions**, or click **Manage Extensions** in Beacon Settings. Press `Return` to install or update the selected extension, `⌘⌫` to uninstall it, and `Esc` to go back. Beacon downloads extensions from the [dhkey/extensions](https://github.com/dhkey/extensions) repository, which also documents how to write one.
 
 For example, the **Visual Studio Code** extension adds an **Open Recent Project** command. Run it, type to filter your recent projects and workspaces, and press `Return` to open the selected one in Visual Studio Code. Press `Esc` to go back to all results.
 

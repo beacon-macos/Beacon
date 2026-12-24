@@ -18,7 +18,7 @@ struct UpdaterTests {
             ("Beacon-v1.5.0.zip", "https://example.com/Beacon-v1.5.0.zip", "sha256:ABC123")
         ]))
         #expect(release.version == "1.5.0")
-        #expect(release.pageURL == URL(string: "https://github.com/beacon-macos/Beacon/releases/tag/v1.5.0"))
+        #expect(release.pageURL == URL(string: "https://github.com/dhkey/Beacon/releases/tag/v1.5.0"))
         #expect(release.archive == Updater.Release.Archive(
             url: URL(string: "https://example.com/Beacon-v1.5.0.zip")!,
             sha256: "abc123"
@@ -239,7 +239,7 @@ struct UpdaterTests {
     private func feed(tag: String, assets: [(name: String, url: String, digest: String?)]) throws -> Data {
         let feed: [String: Any] = [
             "tag_name": tag,
-            "html_url": "https://github.com/beacon-macos/Beacon/releases/tag/\(tag)",
+            "html_url": "https://github.com/dhkey/Beacon/releases/tag/\(tag)",
             "assets": assets.map { asset in
                 var object = ["name": asset.name, "browser_download_url": asset.url]
                 object["digest"] = asset.digest

@@ -29,8 +29,8 @@ final class ExtensionManager {
         let isInstalled: Bool
     }
 
-    nonisolated static let repositoryName = "beacon-macos/extensions"
-    nonisolated static let repositoryURL = URL(string: "https://raw.githubusercontent.com/\(repositoryName)/main/")!
+    nonisolated static let repositoryName = "dhkey/extensions"
+    nonisolated static let repositoryURL = URL(string: "https://raw.githubusercontent.com/\(repositoryName)/master/")!
 
     nonisolated static var defaultDirectory: URL {
         URL.applicationSupportDirectory.appending(path: "Beacon/Extensions", directoryHint: .isDirectory)
