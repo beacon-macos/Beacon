@@ -7,15 +7,66 @@ nonisolated enum SQLiteReader {
         let errorDescription: String?
     }
 
-    static func query(path: String, sql: String) throws -> [[String: Any]] {
+    struct Location {
+        let path: String
+        /// Reads the file without looking for its write-ahead log, which SQLite needs when the log was deleted.
+        let isImmutable: Bool
+
+        init(path: String, isImmutable: Bool) {
+            self.path = path
+            self.isImmutable = isImmutable
+        }
+
+        /// Accepts a path or `file:<percent-encoded path>?immutable=1`. SQLite's other URI parameters are refused
+        /// because they can change which file is opened and how.
+        init(_ location: String) throws {
+            guard location.lowercased().hasPrefix("file:") else {
+                self.init(path: location, isImmutable: false)
+                return
+            }
+            let parts = location.dropFirst("file:".count).split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+            guard let path = parts[0].removingPercentEncoding, path.hasPrefix("/"),
+                  parts.count == 1 || parts[1] == "immutable=1" else {
+                throw Failure(errorDescription: "Only “?immutable=1” may follow the path of a database.")
+            }
+            self.init(path: path, isImmutable: parts.count == 2)
+        }
+    }
+
+    private static let maximumRowCount = 10_000
+    private static let maximumValueSize: Int32 = 16_000_000
+
+    static func query(_ location: Location, sql: String, timeLimit: Double) throws -> [[String: Any]] {
+        guard let encodedPath = location.path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else {
+            throw Failure(errorDescription: "Could not open \(location.path).")
+        }
+        let uri = "file:" + encodedPath + (location.isImmutable ? "?immutable=1" : "")
         var database: OpaquePointer?
-        guard sqlite3_open_v2(path, &database, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else {
-            let message = database.map { String(cString: sqlite3_errmsg($0)) } ?? "Could not open \(path)."
+        guard sqlite3_open_v2(uri, &database, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nil) == SQLITE_OK else {
+            let message = database.map { String(cString: sqlite3_errmsg($0)) } ?? "Could not open \(location.path)."
             sqlite3_close(database)
             throw Failure(errorDescription: message)
         }
         defer { sqlite3_close(database) }
         sqlite3_busy_timeout(database, 1_000)
+        sqlite3_limit(database, SQLITE_LIMIT_LENGTH, maximumValueSize)
+
+        // A query can run forever, for example with a recursive expression.
+        let deadline = UnsafeMutablePointer<TimeInterval>.allocate(capacity: 1)
+        deadline.initialize(to: ProcessInfo.processInfo.systemUptime + timeLimit)
+        defer { deadline.deallocate() }
+        sqlite3_progress_handler(database, 10_000, { deadline in
+            guard let deadline = deadline?.assumingMemoryBound(to: TimeInterval.self).pointee else { return 1 }
+            return ProcessInfo.processInfo.systemUptime > deadline ? 1 : 0
+        }, deadline)
+
+        // Attaching a database would reach files the extension may not read, so only plain queries are allowed.
+        sqlite3_set_authorizer(database, { _, action, _, _, _, _ in
+            switch action {
+            case SQLITE_SELECT, SQLITE_READ, SQLITE_FUNCTION, SQLITE_RECURSIVE: SQLITE_OK
+            default: SQLITE_DENY
+            }
+        }, nil)
 
         var statement: OpaquePointer?
         guard sqlite3_prepare_v2(database, sql, -1, &statement, nil) == SQLITE_OK else {
@@ -33,6 +84,9 @@ nonisolated enum SQLiteReader {
             if status == SQLITE_DONE { break }
             guard status == SQLITE_ROW else {
                 throw Failure(errorDescription: String(cString: sqlite3_errmsg(database)))
+            }
+            guard rows.count < maximumRowCount else {
+                throw Failure(errorDescription: "The query returned more than \(maximumRowCount) rows.")
             }
             var row: [String: Any] = [:]
             for column in 0..<sqlite3_column_count(statement) {

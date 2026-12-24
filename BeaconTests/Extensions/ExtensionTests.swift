@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Observation
 import SQLite3
@@ -12,6 +13,11 @@ struct ExtensionTests {
           { title: "Beta", action: { type: "open", target: "https://example.com/beta" } },
         ]);
         """
+
+    private static let permissions = ExtensionPermissions(
+        applications: ["com.example.editor"],
+        hosts: ["example.com"]
+    )
 
     @Test func manifestValidationRejectsUnsafeIdentifiersAndScriptNames() throws {
         try manifest().validate()
@@ -48,7 +54,7 @@ struct ExtensionTests {
     }
 
     @Test func runtimeReturnsItemsFromTheRegisteredCommand() throws {
-        let items = try ExtensionRuntime.runCommand("open-recent", source: Self.script)
+        let items = try ExtensionRuntime.runCommand("open-recent", source: Self.script, access: Self.access)
 
         #expect(items.map(\.title) == ["Alpha", "Beta"])
         #expect(items[0].subtitle == "~/alpha")
@@ -58,21 +64,21 @@ struct ExtensionTests {
 
     @Test func runtimeReportsScriptErrorsAndMissingCommands() {
         #expect(throws: ExtensionError.commandNotFound("missing")) {
-            try ExtensionRuntime.runCommand("missing", source: Self.script)
+            try ExtensionRuntime.runCommand("missing", source: Self.script, access: Self.access)
         }
         #expect(throws: ExtensionError.self) {
             try ExtensionRuntime.runCommand("broken", source: """
                 beacon.registerCommand("broken", () => { throw new Error("boom"); });
-                """)
+                """, access: Self.access)
         }
         #expect(throws: ExtensionError.self) {
             try ExtensionRuntime.runCommand("unsupported", source: """
                 beacon.registerCommand("unsupported", () => [{ title: "Run", action: { type: "shell" } }]);
-                """)
+                """, access: Self.access)
         }
         #expect((try? ExtensionRuntime.runCommand("empty", source: """
             beacon.registerCommand("empty", () => undefined);
-            """)) == [])
+            """, access: Self.access)) == [])
     }
 
     @Test func runtimeReadsFilesAndSQLiteDatabases() throws {
@@ -94,7 +100,7 @@ struct ExtensionTests {
               if (!beacon.fileExists("\(textURL.path)")) names.push("unexpected");
               return names.map((name) => ({ title: name, action: { type: "open", target: "/" } }));
             });
-            """)
+            """, access: Self.access(home: directory))
 
         #expect(items.map(\.title) == ["Gamma", "Epsilon", "Delta"])
     }
@@ -109,7 +115,7 @@ struct ExtensionTests {
                 return [{ title: "caught", action: { type: "open", target: "/" } }];
               }
             });
-            """)
+            """, access: Self.access)
 
         #expect(items.map(\.title) == ["caught"])
     }
@@ -130,7 +136,7 @@ struct ExtensionTests {
                 return [{ title: String(error.message), action: { type: "open", target: "/" } }];
               }
             });
-            """)
+            """, access: Self.access(home: directory))
 
         #expect(items.map(\.title) == ["Only statements that read the database are allowed."])
         #expect(!FileManager.default.fileExists(atPath: copyURL.path))
@@ -179,7 +185,9 @@ struct ExtensionTests {
         try publish(manifest(id: "other"), script: Self.script, version: "1.0.0", to: repository, folder: "test")
 
         let manager = ExtensionManager(directory: root.appending(path: "installed"), repositoryURL: repository)
+        await manager.refreshCatalog()
         await manager.install("test")
+        #expect(manager.errorMessage?.contains("does not match") == true)
         await manager.install("../outside")
 
         #expect(manager.installed.isEmpty)
@@ -360,11 +368,23 @@ struct ExtensionTests {
 
     // MARK: - Helpers
 
+    private static let access = ExtensionAccess(permissions: permissions)
+
+    /// Lets the script read the files of `home`, as if it were one of the folders the extension declared.
+    private static func access(home: URL) -> ExtensionAccess {
+        ExtensionAccess(permissions: ExtensionPermissions(read: ["~"]), homeDirectory: home)
+    }
+
+    private func sha256(of url: URL) throws -> String {
+        SHA256.hash(data: try Data(contentsOf: url)).map { String(format: "%02x", $0) }.joined()
+    }
+
     private func manifest(
         id: String = "test",
         version: String = "1.0.0",
         main: String = "main.js",
-        commandIDs: [String] = ["open-recent"]
+        commandIDs: [String] = ["open-recent"],
+        permissions: ExtensionPermissions = Self.permissions
     ) -> ExtensionManifest {
         ExtensionManifest(
             id: id,
@@ -374,7 +394,8 @@ struct ExtensionTests {
             main: main,
             commands: commandIDs.map {
                 ExtensionManifest.Command(id: $0, title: "Open Recent", placeholder: "Search recent items")
-            }
+            },
+            permissions: permissions
         )
     }
 
@@ -387,9 +408,17 @@ struct ExtensionTests {
     ) throws {
         let folderURL = repository.appending(path: "extensions/\(folder ?? manifest.id)", directoryHint: .isDirectory)
         try write(manifest, script: script, to: folderURL)
+        let permissions = try manifest.permissions.map { String(decoding: try JSONEncoder().encode($0), as: UTF8.self) }
         let catalog = """
             { "extensions": [
-              { "id": "\(folder ?? manifest.id)", "name": "\(manifest.name)", "description": "", "version": "\(version)" }
+              {
+                "id": "\(folder ?? manifest.id)", "name": "\(manifest.name)", "description": "", "version": "\(version)",
+                "permissions": \(permissions ?? "null"),
+                "sha256": {
+                  "manifest": "\(try sha256(of: folderURL.appending(path: "manifest.json")))",
+                  "main": "\(try sha256(of: folderURL.appending(path: manifest.main)))"
+                }
+              }
             ] }
             """
         try catalog.write(to: repository.appending(path: "catalog.json"), atomically: true, encoding: .utf8)

@@ -4,7 +4,8 @@ import AppKit
 @MainActor
 protocol Workspace {
     func open(_ url: URL)
-    /// Opens the URL in the given application, or in the default one when that application is not installed.
+    /// Opens the URL in the given application, or shows it in the Finder when that application is not installed.
+    /// The default application is not a safe substitute: it can run the file, as Terminal does with shell scripts.
     func open(_ url: URL, inApplication bundleIdentifier: String)
     func openApplication(at url: URL)
     func icon(forFile path: String) -> NSImage
@@ -18,7 +19,7 @@ struct SystemWorkspace: Workspace {
 
     func open(_ url: URL, inApplication bundleIdentifier: String) {
         guard let applicationURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier) else {
-            open(url)
+            NSWorkspace.shared.activateFileViewerSelecting([url])
             return
         }
         NSWorkspace.shared.open(
