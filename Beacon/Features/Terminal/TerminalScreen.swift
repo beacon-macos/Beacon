@@ -1,16 +1,12 @@
 import Foundation
 
-/// The screen of a terminal such as xterm: a grid of characters that programs draw on with escape sequences.
-///
-/// It knows the sequences that programs for `xterm-256color` use, and does not report the mouse. Lines have numbers that
-/// stay the same while they scroll, so a selection or a scroll position can refer to them.
+/// Lines have numbers that stay the same while they scroll, so a selection or a scroll position can refer to them.
 nonisolated struct TerminalScreen: Equatable, Sendable {
     struct Cell: Equatable, Sendable {
         var character: Character = " "
         var style = Style()
         /// Whether the wide character in the cell before covers this one.
         var isCovered = false
-        /// Whether this is the last cell of a line that was too long and goes on in the next one.
         var isWrapped = false
     }
 
@@ -30,34 +26,27 @@ nonisolated struct TerminalScreen: Equatable, Sendable {
 
     let size: TerminalSize
     private(set) var rows: [[Cell]]
-    /// Lines that left the screen at its top, without the blank cells at their ends.
     private(set) var scrollback: [[Cell]] = []
-    /// The number of the first line on the screen.
     private(set) var firstRowNumber = 0
     /// Its row counts from the top of the screen.
     private(set) var cursor = Position()
     private(set) var isCursorVisible = true
-    /// Whether a program such as vim has a screen of its own, which disappears when it ends.
     private(set) var isAlternate = false
-    /// Whether arrow keys send the sequences of the application mode.
     private(set) var usesApplicationCursorKeys = false
     private(set) var bracketsPastedText = false
 
     private var style = Style()
     private var scrollTop = 0
     private var scrollBottom: Int
-    /// The last column is filled, and the next character goes to the next line.
     private var isWrapPending = false
     private var wrapsLines = true
     private var insertsCharacters = false
     private var usesOriginMode = false
     private var usesLineDrawing = false
     private var savedCursor = SavedCursor()
-    /// What to go back to when a program leaves the alternate screen.
     private var mainRows: [[Cell]] = []
     private var mainCursor = SavedCursor()
     private var lastCharacter: Character = " "
-    /// Answers to the program's questions that were not passed on yet.
     private var reply = Data()
     private var parser = TerminalParser()
 
@@ -67,17 +56,14 @@ nonisolated struct TerminalScreen: Equatable, Sendable {
         rows = Array(repeating: Array(repeating: Cell(), count: size.columns), count: size.rows)
     }
 
-    /// The text of each line without the spaces at its end.
     var lines: [String] {
         rows.map { Self.text(of: $0[...], keepsTrailingSpaces: false) }
     }
 
-    /// The number of the oldest line that is still there. Programs with a screen of their own hide the older lines.
     var firstLineNumber: Int {
         isAlternate ? firstRowNumber : firstRowNumber - scrollback.count
     }
 
-    /// The line number of the row that the cursor is in, and its column.
     var cursorLinePosition: Position {
         Position(row: firstRowNumber + cursor.row, column: cursor.column)
     }
@@ -90,8 +76,6 @@ nonisolated struct TerminalScreen: Equatable, Sendable {
         return scrollback.indices.contains(index) ? scrollback[index] : []
     }
 
-    /// The text between two positions whose rows are line numbers, without the one at `end`. Lines that were only
-    /// broken because they were too long are joined again.
     func text(from start: Position, to end: Position) -> String {
         guard start.row <= end.row, end.row >= firstLineNumber else { return "" }
         var text = ""
@@ -131,7 +115,6 @@ nonisolated struct TerminalScreen: Equatable, Sendable {
         }
     }
 
-    /// Returns the answers to the program's questions and forgets them.
     mutating func takeReply() -> Data {
         defer { reply = Data() }
         return reply
@@ -230,7 +213,7 @@ nonisolated extension TerminalScreen {
         }
     }
 
-    /// Sequences that every terminal knows. A missing count means 1, and rows and columns start at 1.
+    /// A missing count means 1, and rows and columns start at 1.
     private mutating func performStandard(_ sequence: TerminalParser.ControlSequence) {
         let count = max(sequence.value(0), 1)
 
@@ -299,7 +282,6 @@ nonisolated extension TerminalScreen {
 // MARK: - Modes
 
 nonisolated extension TerminalScreen {
-    /// Private modes are those that xterm and the terminals before it added to the standard.
     private mutating func setPrivateMode(_ mode: Int, isOn: Bool) {
         switch mode {
         case 1: usesApplicationCursorKeys = isOn
@@ -332,7 +314,6 @@ nonisolated extension TerminalScreen {
         }
     }
 
-    /// Starts over, but older output stays there to look at.
     private mutating func reset() {
         var screen = TerminalScreen(size: size)
         screen.scrollback = scrollback
@@ -414,7 +395,6 @@ nonisolated extension TerminalScreen {
         }
     }
 
-    /// Adds an accent or similar to the character before the cursor.
     private mutating func combine(_ scalar: Unicode.Scalar) {
         var column = isWrapPending ? cursor.column : cursor.column - 1
         guard column >= 0 else { return }
@@ -425,14 +405,12 @@ nonisolated extension TerminalScreen {
         }
     }
 
-    /// Removes a wide character when its second half at `column` is about to lose the first one.
     private mutating func uncover(row: Int, column: Int) {
         guard column > 0, column < size.columns, rows[row][column].isCovered else { return }
         rows[row][column - 1].character = " "
         rows[row][column].isCovered = false
     }
 
-    /// Moves to the next line, and scrolls when the cursor is at the end of the scrolling region.
     private mutating func lineFeed() {
         isWrapPending = false
         if cursor.row == scrollBottom {
@@ -469,7 +447,6 @@ nonisolated extension TerminalScreen {
         }
     }
 
-    /// Inserts blank lines at the cursor, or deletes lines when `count` is negative.
     private mutating func shiftLines(by count: Int) {
         guard (scrollTop...scrollBottom).contains(cursor.row) else { return }
         if count > 0 {
@@ -498,7 +475,6 @@ nonisolated extension TerminalScreen {
             : min(max(row, 0), size.rows - 1)
     }
 
-    /// Stops at the edge of the scrolling region when the cursor is inside it.
     private mutating func moveVertically(by offset: Int) {
         isWrapPending = false
         let top = cursor.row >= scrollTop ? scrollTop : 0
@@ -506,7 +482,6 @@ nonisolated extension TerminalScreen {
         cursor.row = min(max(cursor.row + offset, top), bottom)
     }
 
-    /// Inserts blank cells at the cursor, or removes cells when `count` is negative.
     private mutating func shiftCells(by count: Int) {
         isWrapPending = false
         let length = min(abs(count), size.columns - cursor.column)

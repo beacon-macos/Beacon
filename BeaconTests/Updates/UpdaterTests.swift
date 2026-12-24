@@ -98,7 +98,6 @@ struct UpdaterTests {
             try await Updater.download(fileURL, limit: 9, session: .shared)
         }
 
-        // A response that does not announce its size.
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [UnannouncedResponse.self]
         let session = URLSession(configuration: configuration)
@@ -282,7 +281,6 @@ struct UpdaterTests {
         #expect(preparedCount == 0)
         try updater.installPreparedUpdate()
         #expect(try version(of: applicationURL) == "1.4.0")
-        // The launcher and the settings open this page once Beacon cannot install the update itself.
         #expect(!updater.canInstallUpdate)
         #expect(updater.release?.pageURL == URL(string: "https://github.com/dhkey/Beacon/releases/tag/v1.5.0"))
     }
@@ -300,8 +298,6 @@ struct UpdaterTests {
         )
     }
 
-    /// Publishes a release the way the release workflow does: a zipped, ad-hoc signed
-    /// `Beacon.app`, its digest, and its signature.
     private func publish(
         version: String,
         applicationVersion: String? = nil,
@@ -420,7 +416,6 @@ struct UpdaterTests {
     }
 }
 
-/// Answers every request with ten bytes and no `Content-Length`.
 private final class UnannouncedResponse: URLProtocol {
     static let body = Data("0123456789".utf8)
 

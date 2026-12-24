@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Shows one tab at a time. The sections live with the features they belong to.
 struct SettingsView: View {
     let model: SettingsModel
     let onClose: () -> Void

@@ -1,27 +1,21 @@
 import Foundation
 
-/// Finds out which command the person typed last, to suggest it when they save one.
-///
-/// Shells do not tell the terminal, so this remembers where the cursor was when the person began to type and reads
-/// the command from the screen, which also has what completion and the history filled in. It can be wrong, for example
-/// when a prompt changes its width, so the person must see the command before it is used.
+/// Shells do not tell the terminal which command was typed, so this remembers where the cursor was when the person
+/// began to type and reads the command from the screen, which also has what completion and the history filled in. It
+/// can be wrong, for example when a prompt changes its width, so the person must see the command before it is used.
 nonisolated struct TerminalCommandReader {
     private enum State {
-        /// The shell has not asked for a command yet, so the screen shows only later what is typed. The text is `nil`
-        /// when keys were pressed whose effect only the shell knows.
+        /// The text is `nil` when keys were pressed whose effect only the shell knows.
         case starting(typed: String?)
         case prompt
         case typing(from: TerminalScreen.Position)
-        /// Return was pressed, and the screen showed `text` then.
         case submitted(from: TerminalScreen.Position, text: String)
-        /// It is not known where the command starts.
         case unknown
     }
 
     private var state = State.starting(typed: "")
     private var lastCommand = ""
 
-    /// The command that is being typed, or else the last one that ran. Empty when neither is known.
     func command(on screen: TerminalScreen) -> String {
         let typed: String? = switch state {
         case .starting(let typed): typed
@@ -83,7 +77,6 @@ nonisolated struct TerminalCommandReader {
     }
 
     private mutating func beginCommand(with input: String, on screen: TerminalScreen) {
-        // These leave an empty command line behind.
         let keysForEmptyLine = [
             ControlCharacter.returnKey, ControlCharacter.interrupt, ControlCharacter.endOfInput,
             ControlCharacter.clearScreen
@@ -110,12 +103,10 @@ nonisolated struct TerminalCommandReader {
         }
     }
 
-    /// Whether there is something in front of the cursor.
     private static func hasPrompt(_ screen: TerminalScreen) -> Bool {
         !screen.isAlternate && screen.rows[screen.cursor.row][..<screen.cursor.column].contains { $0.character != " " }
     }
 
-    /// The command that starts at a position, with the lines it goes on in.
     private static func text(from start: TerminalScreen.Position, on screen: TerminalScreen) -> String {
         var end = TerminalScreen.Position(row: start.row, column: screen.size.columns)
         while screen.cells(ofLine: end.row).last?.isWrapped == true { end.row += 1 }

@@ -40,7 +40,6 @@ struct TerminalScreenViewTests {
         ))
     }
 
-    /// What ⌘C copies. The pasteboard of the person stays as it is.
     private func copiedText() -> String? {
         view.pasteboard.clearContents()
         view.copy(nil)
@@ -83,7 +82,6 @@ struct TerminalScreenViewTests {
         view.mouseDragged(with: try mouse(.leftMouseDragged, row: 0, column: 0))
         #expect(copiedText() == "line")
 
-        // The path is broken into two lines only because it is too long.
         view.mouseDown(with: try mouse(.leftMouseDown, row: 1, column: 3))
         view.mouseDragged(with: try mouse(.leftMouseDragged, row: 2, column: 20))
         #expect(copiedText() == "n /tmp/some-file.txt")
@@ -113,7 +111,6 @@ struct TerminalScreenViewTests {
         view.show(screen)
         #expect(try topLine() == "line 7")
 
-        // Typing returns to the newest lines.
         try press("\r", keyCode: 36)
         #expect(try topLine() == "line 29")
     }

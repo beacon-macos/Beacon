@@ -24,7 +24,6 @@ nonisolated struct CurrencyNames: Sendable {
 
     private typealias Weights = [String: Int]
 
-    /// Counts how many languages use a name for each currency.
     private var phrases: [String: Weights] = [:]
     private var words: [String: Weights] = [:]
     private var wordsByStem: [String: [String]] = [:]

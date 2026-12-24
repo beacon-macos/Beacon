@@ -130,7 +130,6 @@ struct ResultOptionsTests {
         )
     }
 
-    /// Opens the options, reads them, and closes them again.
     private func optionTitles(of model: LauncherModel) -> [String]? {
         model.toggleOptions()
         defer { model.closeOptions() }

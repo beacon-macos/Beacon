@@ -3,7 +3,6 @@ import Testing
 @testable import Beacon
 
 struct TerminalViewportTests {
-    /// Nine lines, of which the last two and an empty one are on the screen.
     private var screen = TerminalScreen(size: TerminalSize(columns: 20, rows: 3))
     private var viewport: TerminalViewport
 
@@ -79,7 +78,6 @@ struct TerminalViewportTests {
         write("new\r\nnew\r\nnew\r\n")
         #expect(viewport.selectedText == "line 8")
 
-        // Text that is cleared cannot be copied, and neither can what takes its place.
         write("\u{1B}[H\u{1B}[2J\u{1B}[3J$ ")
         #expect(viewport.selectedText == nil)
 

@@ -1,7 +1,6 @@
 import Foundation
 
 extension LauncherResult {
-    /// Commands that are always available, whatever is installed.
     static let builtInCommands = [
         LauncherResult(
             id: LauncherResultID.settings,

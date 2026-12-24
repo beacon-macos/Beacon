@@ -1,27 +1,21 @@
 import Foundation
 
-/// Splits what a program writes into characters and the commands between them, without knowing what they do.
 nonisolated struct TerminalParser: Equatable, Sendable {
     enum Event: Equatable {
         case character(Unicode.Scalar)
-        /// A control character, such as Return.
         case control(UInt8)
-        /// `ESC` and a character, with the one between them if there is any.
         case escape(Character, intermediate: Character?)
         case controlSequence(ControlSequence)
     }
 
-    /// `ESC [`, parameters, and the character that tells what to do with them.
     struct ControlSequence: Equatable {
         let final: Character
-        /// `?`, `>`, and similar mark sequences that are not a part of the standard.
         var prefix: Character?
         var intermediates = ""
         /// Values are separated by semicolons, and the parts of one value by colons. Missing ones are 0, so there is
         /// always at least one.
         var values = [[0]]
 
-        /// The first part of a value, or 0 when there are fewer values.
         func value(_ index: Int) -> Int {
             values.indices.contains(index) ? values[index].first ?? 0 : 0
         }
@@ -32,7 +26,6 @@ nonisolated struct TerminalParser: Equatable, Sendable {
         case escape
         case escapeIntermediate(UInt8)
         case controlSequence
-        /// The text of an operating system command, a device control string, and similar, which is ignored.
         case string
         case stringEscape
     }
@@ -41,10 +34,8 @@ nonisolated struct TerminalParser: Equatable, Sendable {
 
     private var state = State.text
     private var parameters: [UInt8] = []
-    /// The bytes of a character that has not arrived completely.
     private var pendingCharacter: [UInt8] = []
 
-    /// Returns what the byte completes, if anything.
     mutating func parse(_ byte: UInt8) -> Event? {
         switch state {
         case .string:

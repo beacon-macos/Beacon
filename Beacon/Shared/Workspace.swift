@@ -1,6 +1,5 @@
 import AppKit
 
-/// Opens, shows, and deletes applications and files and looks up their icons, so features do not depend on `NSWorkspace` directly.
 @MainActor
 protocol Workspace {
     func open(_ url: URL)
@@ -12,7 +11,6 @@ protocol Workspace {
     func moveToTrash(_ url: URL) async throws
     func icon(forFile path: String) -> NSImage
     func icon(forApplication bundleIdentifier: String) -> NSImage?
-    /// The name shown in the Finder, or `nil` when the application is not installed.
     func name(ofApplication bundleIdentifier: String) -> String?
 }
 
@@ -42,7 +40,6 @@ struct SystemWorkspace: Workspace {
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 
-    /// Works like the Finder: macOS asks for a password when the file belongs to another user.
     func moveToTrash(_ url: URL) async throws {
         _ = try await NSWorkspace.shared.recycle([url])
     }

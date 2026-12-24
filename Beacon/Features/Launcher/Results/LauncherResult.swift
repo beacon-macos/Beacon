@@ -1,7 +1,5 @@
 import AppKit
 
-/// One row of the launcher. Each feature creates its own results in its `…Results.swift` file.
-///
 /// Compares every property because `@Observable` skips notifying views when `results` is set to an equal value.
 struct LauncherResult: Identifiable, Hashable {
     let id: String
@@ -25,13 +23,11 @@ struct LauncherResult: Identifiable, Hashable {
         }
     }
 
-    /// Results that exist only for the current query or release cannot be favorites.
     var canBeFavorite: Bool {
         ![LauncherResultID.webSearch, LauncherResultID.calculation, LauncherResultID.update].contains(id)
     }
 }
 
-/// What happens when a result is run.
 enum LauncherTarget: Hashable {
     case application(URL)
     case settings
@@ -44,7 +40,6 @@ enum LauncherTarget: Hashable {
     case clipboardEntry(ClipboardHistory.Entry)
     case terminal
     case savedCommand(String)
-    /// Opens the page that saves a command, and `saveCommand` saves it.
     case newSavedCommand
     case saveCommand(String)
     case copy(String)

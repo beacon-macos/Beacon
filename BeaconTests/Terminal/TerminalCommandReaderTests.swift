@@ -6,13 +6,11 @@ struct TerminalCommandReaderTests {
     private var screen = TerminalScreen(size: TerminalSize(columns: 30, rows: 4))
     private var reader = TerminalCommandReader()
 
-    /// The shell writes something.
     private mutating func show(_ output: String) {
         screen.append(Data(output.utf8))
         reader.screenDidChange(to: screen)
     }
 
-    /// The person types something, and the shell writes something in return.
     private mutating func type(_ input: String, showing output: String? = nil) {
         reader.willSend(input, on: screen)
         show(output ?? input)
@@ -31,7 +29,6 @@ struct TerminalCommandReaderTests {
         type("\r", showing: "\r\nclean\r\n~ $ ")
         #expect(command == "git status")
 
-        // An empty line keeps the last command, and so does one that was given up.
         type("\r", showing: "\r\n~ $ ")
         type("rm")
         type("\u{3}", showing: "^C\r\n~ $ ")
@@ -89,7 +86,6 @@ struct TerminalCommandReaderTests {
         type("\r", showing: "\r\n$ make\r\n$ ")
         #expect(command == "")
 
-        // It is not a command when nothing asks for one, such as a password.
         show("\r\n")
         type("secret", showing: "")
         type("\r", showing: "\r\n$ ")

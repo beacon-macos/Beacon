@@ -1,11 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// The terminal's screen, which gets every key that is typed.
 struct TerminalScreenView: NSViewRepresentable {
     let screen: TerminalScreen
     let onInput: (String) -> Void
-    /// Handles keys that belong to the launcher, such as ⌘K, and returns whether it used the key.
     let onLauncherKey: (NSEvent) -> Bool
 
     func makeNSView(context: Context) -> TerminalScreenNSView {
@@ -19,7 +17,6 @@ struct TerminalScreenView: NSViewRepresentable {
     }
 }
 
-/// Turns events into input for the program, or into scrolling and selecting.
 final class TerminalScreenNSView: NSView {
     var onInput: ((String) -> Void)?
     var onLauncherKey: ((NSEvent) -> Bool)?
@@ -28,7 +25,6 @@ final class TerminalScreenNSView: NSView {
         didSet { needsDisplay = true }
     }
     private var scrollDistance: CGFloat = 0
-    /// Typed text that still waits for further keys, such as an accent for its letter.
     private var markedText = ""
 
     init(screen: TerminalScreen) {
@@ -200,7 +196,6 @@ final class TerminalScreenNSView: NSView {
 
 // MARK: - Text input
 
-/// Lets macOS compose text from several keys, such as accents and Chinese characters, and insert emoji.
 extension TerminalScreenNSView: NSTextInputClient {
     func insertText(_ string: Any, replacementRange: NSRange) {
         markedText = ""
@@ -243,7 +238,6 @@ extension TerminalScreenNSView: NSTextInputClient {
         NSNotFound
     }
 
-    /// Where macOS shows its list of characters.
     func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> NSRect {
         let frame = TerminalMetrics.frame(row: screen.cursor.row, column: screen.cursor.column, width: 1)
         return window?.convertToScreen(convert(frame, to: nil)) ?? .zero
@@ -255,7 +249,6 @@ extension TerminalScreenNSView: NSTextInputClient {
 }
 
 private extension NSEvent {
-    /// Whether the key types text, possibly together with the next one, and is not a control key.
     var isText: Bool {
         guard specialKey == nil, !modifierFlags.contains(.control) else { return false }
         return characters?.unicodeScalars.allSatisfy { $0.value >= 0x20 && $0.value != 0x7F } ?? false

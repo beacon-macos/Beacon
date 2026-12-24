@@ -10,7 +10,6 @@ struct TerminalParserTests {
 
     @Test func charactersAndControlsAreSeparated() {
         #expect(events("aї\r漢") == [.character("a"), .character("ї"), .control(0x0D), .character("漢")])
-        // A character that is cut off does not take the next one with it.
         var parser = TerminalParser()
         #expect([0xD0, 0x61].compactMap { parser.parse($0) } == [.character("a")])
     }
@@ -26,7 +25,6 @@ struct TerminalParserTests {
             .controlSequence(.init(final: "m", values: [[38, 2, 0, 4], [0], [7]]))
         ])
         #expect(events("\u{1B}[2 q") == [.controlSequence(.init(final: "q", intermediates: " ", values: [[2]]))])
-        // A control character inside a sequence works at once.
         #expect(events("\u{1B}[1\n0A") == [.control(0x0A), .controlSequence(.init(final: "A", values: [[10]]))])
 
         let sequence = TerminalParser.ControlSequence(final: "H", values: [[2], [5, 6]])
@@ -36,7 +34,6 @@ struct TerminalParserTests {
     @Test func stringsAreLeftOut() {
         #expect(events("\u{1B}]0;title\u{7}a") == [.character("a")])
         #expect(events("\u{1B}Pdata\u{1B}\\b") == [.character("b")])
-        // Another sequence ends a string that is not finished.
         #expect(events("\u{1B}]0;title\u{1B}[H") == [.controlSequence(.init(final: "H"))])
     }
 }

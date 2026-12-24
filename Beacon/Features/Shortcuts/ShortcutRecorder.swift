@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// A field that records the next key combination or double-tapped modifier after a click, or once `isRecording` is set.
 struct ShortcutRecorder: NSViewRepresentable {
     let shortcut: KeyboardShortcut
     let isRecording: Bool

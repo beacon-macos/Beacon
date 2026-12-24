@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Lists the keys of the launcher and of the settings.
 struct KeyboardSettingsSection: View {
     let scheme: ColorScheme
 

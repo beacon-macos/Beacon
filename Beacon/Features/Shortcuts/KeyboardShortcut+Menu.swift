@@ -3,7 +3,6 @@ import Carbon.HIToolbox
 import SwiftUI
 
 extension KeyboardShortcut {
-    /// The shortcut as a menu item shows it, or `nil` when a menu cannot, as with a double tap.
     var menuShortcut: SwiftUI.KeyboardShortcut? {
         guard kind == .keyCombination, let key = keyEquivalent else { return nil }
         // Without `.custom`, SwiftUI may show a different key on some keyboard layouts.

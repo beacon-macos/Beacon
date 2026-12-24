@@ -1,9 +1,6 @@
 import AppKit
 
-/// Every key the settings handle besides Escape and ⌘W, which close the window.
 extension SettingsModel {
-    /// Returns whether the settings used the key.
-    ///
     /// Space and Tab stay with macOS, whose keyboard navigation uses them to reach and press controls.
     func handleKeyDown(_ event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])

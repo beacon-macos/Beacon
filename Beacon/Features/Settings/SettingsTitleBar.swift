@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Names the window, shows the version, and moves the window when dragged.
 struct SettingsTitleBar: View {
     let scheme: ColorScheme
     let onClose: () -> Void

@@ -1,20 +1,16 @@
-/// The part of a terminal's lines that the person looks at, and what they selected in it.
-///
 /// Rows of positions are line numbers, so scrolling and new output do not move the selection to other text.
 nonisolated struct TerminalViewport {
     typealias Position = TerminalScreen.Position
 
     private(set) var screen: TerminalScreen
-    /// The number of the line at the top while the person looks at older ones, or `nil` to follow the newest.
+    /// `nil` follows the newest lines.
     private var topLineNumber: Int?
-    /// Where the person started to select and where they are now, in any order.
     private var selection: (anchor: Position, head: Position)?
 
     init(screen: TerminalScreen) {
         self.screen = screen
     }
 
-    /// Shows a newer state of the screen. The selection stays only while the selected text does.
     mutating func update(to newScreen: TerminalScreen) {
         if newScreen.isAlternate != screen.isAlternate {
             selection = nil
@@ -43,8 +39,6 @@ nonisolated struct TerminalViewport {
         firstVisibleLineNumber == screen.firstRowNumber
     }
 
-    /// Where the visible lines are among all of them, from 0 for the oldest to 1 for the newest, and which share of
-    /// them is visible.
     var scrollPosition: (position: Double, visibleShare: Double) {
         let hiddenCount = screen.firstRowNumber - screen.firstLineNumber
         guard hiddenCount > 0 else { return (1, 1) }
@@ -58,13 +52,11 @@ nonisolated struct TerminalViewport {
         screen.cells(ofLine: firstVisibleLineNumber + row)
     }
 
-    /// Scrolls towards older lines when `count` is negative.
     mutating func scroll(by count: Int) {
         let number = max(firstVisibleLineNumber + count, screen.firstLineNumber)
         topLineNumber = number < screen.firstRowNumber ? number : nil
     }
 
-    /// Goes back to the newest lines and selects nothing, as typing does.
     mutating func reset() {
         topLineNumber = nil
         selection = nil
@@ -72,7 +64,6 @@ nonisolated struct TerminalViewport {
 
     // MARK: - Selection
 
-    /// The position of a cell on the page, or of the closest one when it is outside.
     func position(row: Int, column: Int) -> Position {
         Position(
             row: firstVisibleLineNumber + min(max(row, 0), screen.size.rows - 1),
@@ -88,7 +79,6 @@ nonisolated struct TerminalViewport {
         selection?.head = position
     }
 
-    /// A path or an address counts as one word.
     mutating func selectWord(at position: Position) {
         let cells = screen.cells(ofLine: position.row)
         func isPartOfWord(_ column: Int) -> Bool {
@@ -113,14 +103,12 @@ nonisolated struct TerminalViewport {
         )
     }
 
-    /// `nil` when nothing is selected.
     var selectedText: String? {
         guard let range = selectedRange else { return nil }
         let text = screen.text(from: range.start, to: range.end)
         return text.isEmpty ? nil : text
     }
 
-    /// The selected columns in a row on the page.
     func selectedColumns(inRow row: Int) -> Range<Int>? {
         let number = firstVisibleLineNumber + row
         guard let range = selectedRange, (range.start.row...range.end.row).contains(number) else { return nil }
@@ -129,7 +117,6 @@ nonisolated struct TerminalViewport {
         return start..<max(start, end)
     }
 
-    /// The ends of the selection in reading order.
     private var selectedRange: (start: Position, end: Position)? {
         guard let (anchor, head) = selection, anchor != head else { return nil }
         return (anchor.row, anchor.column) < (head.row, head.column) ? (anchor, head) : (head, anchor)

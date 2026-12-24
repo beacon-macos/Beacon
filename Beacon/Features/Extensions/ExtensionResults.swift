@@ -1,6 +1,5 @@
 import AppKit
 
-/// Turns extension commands, their items, and the extension catalog into launcher results.
 struct ExtensionResults {
     static let defaultSymbolName = "puzzlepiece.extension.fill"
 
@@ -48,7 +47,6 @@ struct ExtensionResults {
         )
     }
 
-    /// The extension's own options, followed by the ones for the file or address that the item opens.
     func options(for item: ExtensionItem) -> [ResultOption] {
         let customOptions = (item.options ?? []).prefix(ExtensionItem.maximumOptionCount).map { option in
             ResultOption(

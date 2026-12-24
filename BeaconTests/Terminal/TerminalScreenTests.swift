@@ -12,7 +12,6 @@ struct TerminalScreenTests {
     @Test func textWrapsAndScrolls() {
         #expect(screen("one\r\ntwo").lines == ["one", "two", "", ""])
         #expect(screen("0123456789ab").lines == ["0123456789", "ab", "", ""])
-        // A line that just fits does not leave an empty one behind.
         #expect(screen("0123456789\r\nab").lines == ["0123456789", "ab", "", ""])
         #expect(screen("1\r\n2\r\n3\r\n4\r\n5").lines == ["2", "3", "4", "5"])
         #expect(screen("\u{1B}[?7l0123456789ab").lines.first == "012345678b")
@@ -24,13 +23,11 @@ struct TerminalScreenTests {
         #expect(scrolled.firstLineNumber == 0)
         #expect(scrolled.text(from: .init(), to: .init(row: 3, column: 10)) == "1\n2\n3\n4")
 
-        // A program with a screen of its own neither shows nor changes them.
         scrolled.append(Data("\u{1B}[?1049h\u{1B}[4;1H\n\n\n".utf8))
         #expect(scrolled.firstLineNumber == 2)
         scrolled.append(Data("\u{1B}[?1049l".utf8))
         #expect(scrolled.scrollback.count == 2)
 
-        // Lines that a program deletes or scrolls inside a part of the screen are not older output.
         scrolled.append(Data("\u{1B}[H\u{1B}[M\u{1B}[2;3r\u{1B}[3;1H\n\u{1B}[r".utf8))
         #expect(scrolled.scrollback.count == 2)
         // This is what `clear` sends.
@@ -43,7 +40,6 @@ struct TerminalScreenTests {
         let all = (TerminalScreen.Position(), TerminalScreen.Position(row: 3, column: 10))
         #expect(screen("0123456789abc\r\nd").text(from: all.0, to: all.1) == "0123456789abc\nd\n")
         #expect(screen("0123456789\r\nabc").text(from: all.0, to: all.1) == "0123456789\nabc\n\n")
-        // Lines that are gone have no text.
         var cleared = screen("1\r\n2\r\n3\r\n4\r\n5\r\n6")
         cleared.append(Data("\u{1B}[3J".utf8))
         #expect(cleared.text(from: .init(), to: .init(row: 1, column: 10)) == "")
@@ -98,7 +94,6 @@ struct TerminalScreenTests {
         let wide = screen("a漢b")
         #expect(wide.cursor.column == 4)
         #expect(wide.lines.first == "a漢b")
-        // Overwriting half of a wide character removes all of it.
         #expect(screen("a漢b\u{1B}[3Gx").lines.first == "a xb")
         #expect(screen("e\u{301}!").lines.first == "é!")
         #expect(screen("\u{1B}(0lqk\u{1B}(Bq").lines.first == "┌─┐q")
@@ -113,7 +108,6 @@ struct TerminalScreenTests {
 
     @Test func unknownAndBrokenSequencesAreIgnored() {
         #expect(screen("\u{1B}]0;title\u{7}a\u{1B}Pzz\u{1B}\\b\u{1B}[0%mc\u{1B}[>4;2md").lines.first == "abcd")
-        // Whatever a program writes, the screen must survive it.
         var generator = SystemRandomNumberGenerator()
         var random = TerminalScreen(size: TerminalSize(columns: 7, rows: 3))
         let pieces = ["\u{1B}[", "\u{1B}", ";", "9", "2", "?", "漢", "é", "\u{301}", "\n", "\r", "\t", "\u{8}"]

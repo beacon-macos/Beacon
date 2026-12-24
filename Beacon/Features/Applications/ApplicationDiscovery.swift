@@ -1,12 +1,9 @@
 import Foundation
 
-/// An application found on disk.
 nonisolated struct InstalledApplication: Equatable, Sendable {
     let url: URL
-    /// Changes when the application is updated, so its icon can be loaded again.
     var modificationDate: Date?
 
-    /// The standardized path of the application.
     var id: String {
         url.standardizedFileURL.path
     }
@@ -16,7 +13,6 @@ nonisolated struct InstalledApplication: Equatable, Sendable {
     }
 }
 
-/// Finds applications on disk. Runs off the main actor because it walks whole folders.
 nonisolated enum ApplicationDiscovery {
     private static var searchedFolders: [URL] {
         [

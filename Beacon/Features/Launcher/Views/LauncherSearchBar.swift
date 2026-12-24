@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// The search field, with a chip in front of it while a page is open.
 struct LauncherSearchBar: View {
     @Bindable var model: LauncherModel
     let isFocused: FocusState<Bool>.Binding
@@ -20,7 +19,6 @@ struct LauncherSearchBar: View {
             }
 
             if let session = model.terminalSession {
-                // Commands are typed into the shell itself.
                 Text(session.programName ?? session.shellName)
                     .font(.beacon(16))
                     .foregroundStyle(Color.beaconMuted(scheme))

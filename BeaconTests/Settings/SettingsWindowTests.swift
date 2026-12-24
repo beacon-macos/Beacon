@@ -86,7 +86,6 @@ struct SettingsWindowTests {
             return recorder.isRecording
         }
 
-        // While recording, ⌘2 is a shortcut and not a way to another tab.
         let commandTwo = try keyDown("2", keyCode: 19, modifiers: .command)
         window.sendEvent(commandTwo)
         #expect(model.shortcuts.shortcut == Beacon.KeyboardShortcut(event: commandTwo))

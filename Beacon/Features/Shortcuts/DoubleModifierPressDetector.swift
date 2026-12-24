@@ -1,6 +1,5 @@
 import Foundation
 
-/// Recognizes two quick presses of the same modifier key.
 struct DoubleModifierPressDetector {
     static let maximumInterval: TimeInterval = 0.4
 

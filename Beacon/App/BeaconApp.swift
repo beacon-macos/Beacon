@@ -1,10 +1,3 @@
-//
-//  BeaconApp.swift
-//  Beacon
-//
-//  Created by Denys Yazan on 22.08.2026.
-//
-
 import SwiftUI
 
 @main

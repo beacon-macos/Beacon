@@ -2,7 +2,6 @@ import AppKit
 @testable import Beacon
 
 extension LauncherModel {
-    /// Builds a launcher in which a test replaces only the services it is about.
     convenience init(
         defaults: UserDefaults,
         applications: ApplicationIndex? = nil,
@@ -29,7 +28,6 @@ extension LauncherModel {
 }
 
 extension LauncherModel {
-    /// Chooses an option of the selected result once, as with ⌘K, the arrows, and Return. Returns whether it is listed.
     func chooseOption(_ action: ResultOption.Action) -> Bool {
         toggleOptions()
         guard let index = optionsMenu?.options.firstIndex(where: { $0.action == action }) else {
@@ -42,7 +40,6 @@ extension LauncherModel {
     }
 }
 
-/// Records what would be opened, shown, or deleted instead of doing it.
 @MainActor
 final class WorkspaceSpy: Workspace {
     private(set) var openedURLs: [URL] = []

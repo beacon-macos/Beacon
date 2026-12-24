@@ -15,7 +15,6 @@ permissions:
 concurrency:
   # Run master builds one at a time so releases are tagged and built in order.
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || 'release' }}
-  # A new push to a pull request makes its earlier run obsolete.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -81,7 +80,6 @@ jobs:
 
   build:
     name: Build Beacon
-    # Pull requests only run the tests; packages are built for master and manual runs.
     if: github.event_name != 'pull_request'
     needs: prepare-release
     runs-on: macos-26

@@ -1,9 +1,7 @@
 import SwiftUI
 
-/// Says where extensions come from and shows errors above the list on the Extensions page.
 struct ExtensionsNotice: View {
     let extensions: ExtensionManager
-    /// The empty list explains a failed catalog itself.
     let showsCatalogError: Bool
     let scheme: ColorScheme
     let onRetry: () -> Void

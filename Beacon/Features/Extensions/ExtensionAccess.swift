@@ -1,12 +1,9 @@
 import Foundation
 
-/// Decides what a running extension may read and which of its results may be opened.
 nonisolated struct ExtensionAccess: Sendable {
     let permissions: ExtensionPermissions
     var homeDirectory = FileManager.default.homeDirectoryForCurrentUser
 
-    /// The real path of a file the extension may read, or `nil` if the file does not exist.
-    ///
     /// Symbolic links are resolved first, so neither a link nor `..` leads out of the declared paths.
     func readablePath(_ path: String) throws -> String? {
         guard let resolvedPath = Self.resolve(expandingTilde(in: path)) else { return nil }

@@ -50,6 +50,7 @@ How the parts work together:
 - Name branches, commits, and pull requests as `CONTRIBUTING.md` specifies: `feat/theme-settings`, `feat(settings): add theme setting with light and dark appearances`.
 - Keep changes focused and preserve unrelated user modifications in the worktree.
 - Follow the style of the surrounding Swift code; keep to the architecture above, and do not add a package or dependency unless the task requires it.
+- Do not write comments by default. Never restate what the code, a name, or a type already says, and do not add file headers or a doc comment to every declaration. Comment only in rare cases, when the reason cannot be seen in the code: a workaround for macOS behavior, a security constraint, a protocol code, or an invariant that is easy to break. Prefer a clearer name to a comment.
 - Keep UI-bound mutable state and AppKit interactions on `@MainActor`.
 - Keep slow filesystem discovery and extension scripts away from the main actor.
 - Keep the extension host API in `ExtensionRuntime.swift` small and read-only, and check every path and address that a script supplies with `ExtensionAccess`. Document any change to it in the `dhkey/extensions` CONTRIBUTING guide, and keep the rules in `ExtensionPermissions.swift` the same as in its `scripts/validate.mjs`.

@@ -23,7 +23,6 @@ extension TerminalSession {
         )
     }
 
-    /// The last lines the shell has printed, without the empty ones at the end.
     var text: String {
         screen.text(
             from: .init(row: max(screen.firstLineNumber, screen.firstRowNumber - 100), column: 0),
@@ -39,7 +38,6 @@ extension TerminalSession {
         try await waitUntil { !isRunningProgram && screen.lines.last { !$0.isEmpty } == "$" }
     }
 
-    /// Runs a command and waits until the shell asks for the next one.
     func run(_ command: String) async throws {
         try await waitForPrompt()
         let previousText = text

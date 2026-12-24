@@ -1,9 +1,5 @@
 import Foundation
 
-/// Creates Beacon's services and passes each one what it needs.
-///
-/// This is the only place that knows how the features are put together. Types receive their dependencies in
-/// `init`, so tests can replace any of them.
 @MainActor
 struct AppDependencies {
     let appearance: AppearanceSettings
@@ -47,7 +43,6 @@ extension AppDependencies {
         AppDependencies(defaults: UserDefaults(suiteName: "BeaconPreview")!)
     }
 
-    /// The real services, or isolated ones when the UI tests launch Beacon.
     static func forCurrentProcess() -> AppDependencies {
 #if DEBUG
         let environment = ProcessInfo.processInfo.environment

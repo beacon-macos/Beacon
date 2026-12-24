@@ -1,9 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// Every key the launcher handles besides typing in the search field.
-///
-/// On the terminal page, the terminal gets the keys and passes on the ones for the launcher.
 struct LauncherKeyCommands: ViewModifier {
     let model: LauncherModel
 
@@ -23,7 +20,6 @@ struct LauncherKeyCommands: ViewModifier {
         model.isShowingTerminal ? .ignored : action(keyPress)
     }
 
-    /// ⌘⌫ deletes the selected item, and ⌫ in an empty search field leaves the page.
     private func delete(_ keyPress: KeyPress) -> KeyPress.Result {
         if keyPress.modifiers.contains(.command), model.isShowingExtensions || model.isShowingClipboardHistory {
             if keyPress.phase == .down {
@@ -36,7 +32,6 @@ struct LauncherKeyCommands: ViewModifier {
         return .handled
     }
 
-    /// The arrows move the selection, and with ⌥ they reorder favorites unless the options are shown.
     private func move(by offset: Int, _ keyPress: KeyPress) -> KeyPress.Result {
         if keyPress.modifiers.contains(.option), model.optionsMenu == nil, model.canReorderFavoriteForSelection {
             model.moveFavoriteForSelection(by: offset)
@@ -46,7 +41,6 @@ struct LauncherKeyCommands: ViewModifier {
         return .handled
     }
 
-    /// → goes from the end of the query to the buttons of the selected extension, and ← goes back.
     private func moveToButton(by offset: Int, _ keyPress: KeyPress) -> KeyPress.Result {
         guard model.optionsMenu == nil,
               keyPress.modifiers.isDisjoint(with: [.command, .option, .shift, .control]),
@@ -71,7 +65,6 @@ struct LauncherKeyCommands: ViewModifier {
         return .handled
     }
 
-    /// ⌘K shows the options or closes them.
     private func toggleOptions(_ keyPress: KeyPress) -> KeyPress.Result {
         // SwiftUI reports the letter without ⌘, which is not a Latin one in layouts such as Ukrainian.
         guard keyPress.modifiers.contains(.command),

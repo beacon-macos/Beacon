@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// The menu behind Beacon's icon in the menu bar.
 struct MenuBarMenu: View {
     let shortcuts: ShortcutSettings
     let onOpenLauncher: () -> Void

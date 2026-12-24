@@ -1,7 +1,5 @@
 import AppKit
 
-/// Draws application icons at the size the launcher shows them.
-///
 /// `NSWorkspace` returns images that are decoded when they are first drawn, which made the launcher stutter while
 /// typing. Drawing them here, off the main actor, leaves only a small bitmap to show.
 nonisolated enum ApplicationIcon {
@@ -37,7 +35,6 @@ nonisolated enum ApplicationIcon {
         return image
     }
 
-    /// Describes the icon style chosen in System Settings. Icons must be loaded again when it changes.
     static func systemStyle() -> [String?] {
         ["AppleInterfaceStyle", "AppleIconAppearanceTheme", "AppleIconAppearanceTintColor"].map {
             UserDefaults.standard.string(forKey: $0)

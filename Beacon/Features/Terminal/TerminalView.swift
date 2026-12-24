@@ -2,7 +2,6 @@ import AppKit
 import Carbon.HIToolbox
 import SwiftUI
 
-/// The terminal page: the screen of the shell, which gets nearly every key.
 struct TerminalView: View {
     let session: TerminalSession
     let model: LauncherModel

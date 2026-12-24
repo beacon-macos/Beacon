@@ -1,6 +1,5 @@
 import AppKit
 
-/// Starts Beacon's services and connects them to its windows and the global shortcut.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let updateCheckInterval: TimeInterval = 6 * 60 * 60
@@ -61,7 +60,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installUpdateIfIdle()
     }
 
-    /// Tries again to register a double-tap shortcut that failed before.
     func applicationDidBecomeActive(_ notification: Notification) {
         let shortcuts = dependencies.shortcuts
         guard shortcuts.shortcut.doubleTapModifier != nil, shortcuts.registrationError != nil else { return }
@@ -112,7 +110,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         dependencies.shortcuts.registrationError = hotKeyManager.register(shortcut: shortcut)
     }
 
-    /// Relaunches into an automatically downloaded update only while Beacon is not in use.
     private func installUpdateIfIdle() {
         guard dependencies.updater.automaticallyInstallsUpdates,
               !NSApp.isActive,

@@ -2,7 +2,6 @@ import Foundation
 import Testing
 @testable import Beacon
 
-/// Empty preferences that belong to one test.
 func isolatedDefaults(named name: String, file: String = #fileID) -> UserDefaults {
     let suiteName = "\(file.replacingOccurrences(of: "/", with: ".")).\(name)"
     let defaults = UserDefaults(suiteName: suiteName)!
@@ -17,7 +16,6 @@ func temporaryDirectory() throws -> URL {
     return directory
 }
 
-/// Waits up to five seconds for asynchronous work to finish.
 @MainActor
 func waitUntil(_ condition: () -> Bool) async throws {
     for _ in 0..<500 where !condition() {

@@ -1,6 +1,5 @@
 import AppKit
 
-/// What the shell gets for keys that are pressed together with ⌃, and for some others.
 nonisolated enum ControlCharacter {
     static let interrupt: Character = "\u{3}"
     static let endOfInput: Character = "\u{4}"
@@ -12,9 +11,7 @@ nonisolated enum ControlCharacter {
     static let delete: Character = "\u{7F}"
 }
 
-/// Turns key presses into what a terminal sends to its program.
 enum TerminalKeys {
-    /// Returns `nil` for keys that mean nothing to a terminal.
     static func input(for event: NSEvent, usesApplicationCursorKeys: Bool) -> String? {
         let modifiers = event.modifierFlags
         if let specialKey = event.specialKey,
@@ -26,7 +23,6 @@ enum TerminalKeys {
         return characters
     }
 
-    /// Lines end with Return, and a program that asks for it can tell pasted text from typed keys.
     static func input(forPasted text: String, isBracketed: Bool) -> String {
         let text = text
             .replacingOccurrences(of: "\r\n", with: "\r")

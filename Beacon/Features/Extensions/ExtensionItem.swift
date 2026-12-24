@@ -27,8 +27,7 @@ nonisolated enum ExtensionAction: Decodable, Hashable, Sendable {
         }
     }
 
-    /// Resolves an action target to a URL. Paths may start with `/` or `~`; anything else must be a URL with a scheme
-    /// other than `file`, so a path is always recognized as one.
+    /// Refuses `file` URLs, so a path is always recognized as one.
     static func url(forTarget target: String) -> URL? {
         if target.hasPrefix("/") || target.hasPrefix("~") {
             return URL(filePath: (target as NSString).expandingTildeInPath)
@@ -39,7 +38,6 @@ nonisolated enum ExtensionAction: Decodable, Hashable, Sendable {
 }
 
 nonisolated struct ExtensionItem: Decodable, Hashable, Sendable {
-    /// Something else that can be done with the item, listed by ⌘K.
     struct Option: Decodable, Hashable, Sendable {
         let title: String
         var icon: ExtensionIcon?

@@ -2,7 +2,6 @@ import AppKit
 import Observation
 import SwiftUI
 
-/// The chosen theme and the color scheme it resolves to.
 @MainActor
 @Observable
 final class AppearanceSettings {
@@ -10,7 +9,6 @@ final class AppearanceSettings {
         didSet { defaults.set(theme.rawValue, forKey: Self.themeKey) }
     }
 
-    /// The scheme to draw with: the theme's own one, or the system's when the theme follows it.
     var colorScheme: ColorScheme {
         theme.colorScheme ?? systemColorScheme
     }
