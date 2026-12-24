@@ -1,0 +1,28 @@
+# Changelog
+
+## [1.9.0](https://github.com/dhkey/Beacon/compare/v1.8.0...v1.9.0) (2026-12-24)
+
+
+### Features
+
+* add autoindexing and dynamic version display ([e57d800](https://github.com/dhkey/Beacon/commit/e57d8008e84cdda868424399eea847ff52889dd5))
+* **calculator:** show arithmetic and currency conversions in the launcher ([#8](https://github.com/dhkey/Beacon/issues/8)) ([65cdc93](https://github.com/dhkey/Beacon/commit/65cdc93be99b499a0b5f5ce5a89fa127b9b11795))
+* **clipboard:** add clipboard history to the launcher ([#10](https://github.com/dhkey/Beacon/issues/10)) ([a6bf845](https://github.com/dhkey/Beacon/commit/a6bf845472fb408ea18eed7f4fb2eb78f137b653))
+* enhance LauncherModel with favorite management and settings integration ([4065441](https://github.com/dhkey/Beacon/commit/4065441fe39bf6baadb0207a8ef4e5d065c804eb))
+* **extensions:** add extensions installed from beacon-macos/extensions ([#6](https://github.com/dhkey/Beacon/issues/6)) ([e7893a3](https://github.com/dhkey/Beacon/commit/e7893a371f19c10bf6f3afa0d10d77ba920b5bb3))
+* **extensions:** manage extensions on a launcher page ([#7](https://github.com/dhkey/Beacon/issues/7)) ([2e55ccf](https://github.com/dhkey/Beacon/commit/2e55ccf7835ff5d96cdac7edbf0deb1192638e8e))
+* improve keyboard navigation and favorite ordering ([55cb036](https://github.com/dhkey/Beacon/commit/55cb036479106f11eced4d3ce8ac928e72b8c7a6))
+* improve launcher shortcuts and behavior ([1d1e4ae](https://github.com/dhkey/Beacon/commit/1d1e4aefb19f4b1539fbe188c6ce3aae6cba5f13))
+* **settings:** redesign settings window ([#3](https://github.com/dhkey/Beacon/issues/3)) ([1ed80f8](https://github.com/dhkey/Beacon/commit/1ed80f82a12f51cb9994a1841aff1fc9e4024d2e))
+* **theme:** redesign the launcher and settings in a terminal style ([#13](https://github.com/dhkey/Beacon/issues/13)) ([52d9f19](https://github.com/dhkey/Beacon/commit/52d9f19f92c5968faaa8b0fc219b569dba6be30a))
+* **updates:** check for new releases and install them automatically ([#9](https://github.com/dhkey/Beacon/issues/9)) ([c531a82](https://github.com/dhkey/Beacon/commit/c531a82b435204cb8aa41e338b310e5c6483465f))
+
+
+### Bug Fixes
+
+* **assets:** add app icon ([5232ca0](https://github.com/dhkey/Beacon/commit/5232ca01b4e8a181adf97093c92358f5727b2395))
+* **extensions:** reject sqlite queries that write files ([#11](https://github.com/dhkey/Beacon/issues/11)) ([49afc88](https://github.com/dhkey/Beacon/commit/49afc88a25f9a2587a6e535291ee331cd54b6034))
+* **search:** find Safari and new apps and stop the typing stutter ([#16](https://github.com/dhkey/Beacon/issues/16)) ([ac0b286](https://github.com/dhkey/Beacon/commit/ac0b286805a656f029e26eb9acdc494aeccd3d27))
+* **settings:** keep controls readable after switching themes ([#4](https://github.com/dhkey/Beacon/issues/4)) ([5cbf03a](https://github.com/dhkey/Beacon/commit/5cbf03ad3587bee8b00627cf6a2f297005bdeefa))
+* use the new addresses of the Beacon repositories ([#17](https://github.com/dhkey/Beacon/issues/17)) ([c7f1cb9](https://github.com/dhkey/Beacon/commit/c7f1cb99b07b57fb7714ef643081bb9a7f74b7df))
+* user was unable to open favorite app ([6077e33](https://github.com/dhkey/Beacon/commit/6077e3314d794f8becc7c33bd3eeba7d59d200b0))
