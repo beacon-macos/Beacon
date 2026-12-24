@@ -4,9 +4,11 @@ import Foundation
 extension Updater {
     /// Base64 Ed25519 public keys whose signatures Beacon accepts. While the list is empty, no update installs.
     ///
-    /// The private keys stay in the maintainer's keychain and never reach GitHub, so access to the repository or its
-    /// workflows is not enough to ship an update. To rotate a key, see "Signing key" in the README.
+    /// To rotate a key, see "Signing keys" in the README.
     nonisolated static let signingPublicKeys: [String] = [
+        // Signs releases in GitHub Actions, as the `UPDATE_SIGNING_KEY` secret.
+        "BHeWSrn9TMPFv0mFDulL4HYu+hxmWhefW325sEPZ8bo=",
+        // The backup in the maintainer's keychain, for `scripts/publish-release.sh`.
         "OSk5Rqqzcarv9/16NEDJAQnjFrICv7onX9Dvs5pvWxM="
     ]
 

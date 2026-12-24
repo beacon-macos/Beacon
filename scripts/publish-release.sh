@@ -1,5 +1,6 @@
 #!/bin/bash
-# Checks the packages of a draft release, signs its ZIP with the update key from the keychain, and publishes it.
+# Publishes a draft release that CI could not sign: checks its packages and signs its ZIP with the backup key from the
+# keychain.
 #
 #   scripts/publish-release.sh vX.Y.Z [key-name]
 #
@@ -25,8 +26,12 @@ trap 'rm -rf "${work}"' EXIT
 
 commit="$(gh api "repos/${GH_REPO}/git/ref/tags/${tag}" --jq .object.sha)"
 run="$(gh run list --workflow build-and-release.yml --branch master --event push --commit "${commit}" \
-  --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
-[[ -n "${run}" ]] || fail "No successful build of ${tag} (${commit}) on master; wait for it or rerun its failed jobs"
+  --status completed --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+[[ -n "${run}" ]] || fail "No finished build of ${tag} (${commit}) on master; wait for it"
+# The run itself may have failed, because it could not sign the release.
+built="$(gh api "repos/${GH_REPO}/actions/runs/${run}/jobs?filter=all" \
+  --jq 'any(.jobs[]; .name == "Build Beacon" and .conclusion == "success")')"
+[[ "${built}" == "true" ]] || fail "Run ${run} did not build ${tag}; rerun its failed jobs"
 
 echo "Downloading ${tag}…"
 gh run download "${run}" --name Beacon-build --dir "${work}/build"
