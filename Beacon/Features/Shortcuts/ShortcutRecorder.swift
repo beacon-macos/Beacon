@@ -1,29 +1,41 @@
 import AppKit
 import SwiftUI
 
-/// A field that records the next key combination or double-tapped modifier after a click.
+/// A field that records the next key combination or double-tapped modifier after a click, or once `isRecording` is set.
 struct ShortcutRecorder: NSViewRepresentable {
     let shortcut: KeyboardShortcut
+    let isRecording: Bool
+    let onRecordingChange: (Bool) -> Void
     let onChange: (KeyboardShortcut) -> Void
 
     func makeNSView(context: Context) -> ShortcutRecorderView {
         let view = ShortcutRecorderView()
         view.shortcut = shortcut
+        view.onRecordingChange = onRecordingChange
         view.onChange = onChange
         return view
     }
 
     func updateNSView(_ view: ShortcutRecorderView, context: Context) {
         view.shortcut = shortcut
+        view.onRecordingChange = onRecordingChange
         view.onChange = onChange
         view.needsDisplay = true
+        if isRecording, !view.isRecording {
+            view.startRecording()
+        }
     }
 }
 
 final class ShortcutRecorderView: NSView {
     var shortcut = KeyboardShortcut.default
     var onChange: ((KeyboardShortcut) -> Void)?
-    private(set) var isRecording = false
+    var onRecordingChange: ((Bool) -> Void)?
+    private(set) var isRecording = false {
+        didSet {
+            if isRecording != oldValue { onRecordingChange?(isRecording) }
+        }
+    }
     private var doubleModifierDetectors = Dictionary(
         uniqueKeysWithValues: KeyboardShortcut.DoubleTapModifier.allCases.map {
             ($0, DoubleModifierPressDetector())
@@ -34,6 +46,10 @@ final class ShortcutRecorderView: NSView {
     override var isFlipped: Bool { true }
 
     override func mouseDown(with event: NSEvent) {
+        startRecording()
+    }
+
+    func startRecording() {
         window?.makeFirstResponder(self)
         isRecording = true
         resetDoubleModifierDetectors()

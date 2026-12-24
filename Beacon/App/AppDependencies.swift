@@ -79,12 +79,14 @@ extension AppDependencies {
 extension SettingsView {
     init(dependencies: AppDependencies, onClose: @escaping () -> Void) {
         self.init(
-            appearance: dependencies.appearance,
-            shortcuts: dependencies.shortcuts,
-            clipboardHistory: dependencies.clipboardHistory,
-            updater: dependencies.updater,
-            onManageExtensions: dependencies.launcher.presentExtensions,
-            onInstallUpdate: dependencies.launcher.installUpdate,
+            model: SettingsModel(
+                appearance: dependencies.appearance,
+                shortcuts: dependencies.shortcuts,
+                clipboardHistory: dependencies.clipboardHistory,
+                updater: dependencies.updater,
+                onManageExtensions: dependencies.launcher.presentExtensions,
+                onInstallUpdate: dependencies.launcher.installUpdate
+            ),
             onClose: onClose
         )
     }

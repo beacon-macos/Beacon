@@ -1,20 +1,18 @@
 import SwiftUI
 
 struct ExtensionSettingsSection: View {
-    let scheme: ColorScheme
-    let onManageExtensions: () -> Void
+    let model: SettingsModel
 
     var body: some View {
-        SettingsSection(title: "Extensions", scheme: scheme) {
-            SettingsRow(
-                title: "Manage extensions",
-                detail: "Browse, install, update, and remove extensions in the launcher.",
-                scheme: scheme
-            ) {
-                Button("Manage Extensions", action: onManageExtensions)
-                    .buttonStyle(BeaconButtonStyle(scheme: scheme))
-                    .accessibilityIdentifier("manageExtensionsButton")
-            }
+        SettingsRow(
+            title: "Manage extensions",
+            detail: "Browse, install, update, and remove extensions in the launcher.",
+            scheme: model.scheme
+        ) {
+            Button("Manage Extensions") { model.activate(.manageExtensions) }
+                .buttonStyle(BeaconButtonStyle(scheme: model.scheme))
+                .accessibilityIdentifier("manageExtensionsButton")
+                .settingsControl(.manageExtensions, in: model)
         }
     }
 }

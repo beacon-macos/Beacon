@@ -71,7 +71,7 @@ final class BeaconUITests: XCTestCase {
         XCTAssertTrue(settingsButton.isSelected)
         searchField.typeKey(.return, modifierFlags: [])
 
-        XCTAssertTrue(app.otherElements["settingsView"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.groups["settingsView"].waitForExistence(timeout: 2))
     }
 
     @MainActor
@@ -87,7 +87,7 @@ final class BeaconUITests: XCTestCase {
 
         searchField.typeKey(.return, modifierFlags: [])
 
-        XCTAssertTrue(app.otherElements["settingsView"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.groups["settingsView"].waitForExistence(timeout: 2))
     }
 
     @MainActor
@@ -201,6 +201,9 @@ final class BeaconUITests: XCTestCase {
         XCTAssertTrue(searchField.waitForExistence(timeout: 2))
         searchField.typeKey(.return, modifierFlags: [])
 
+        let extensionsTab = app.buttons["settingsTab-extensions"]
+        XCTAssertTrue(extensionsTab.waitForExistence(timeout: 2))
+        extensionsTab.click()
         let manageExtensionsButton = app.buttons["manageExtensionsButton"]
         XCTAssertTrue(manageExtensionsButton.waitForExistence(timeout: 2))
         manageExtensionsButton.click()
@@ -209,7 +212,7 @@ final class BeaconUITests: XCTestCase {
         XCTAssertTrue(chip.waitForExistence(timeout: 2))
         let fixtureListing = app.descendants(matching: .any)
             .matching(identifier: "extensionListing")
-            .containing(NSPredicate(format: "label == %@", "Fixture 100"))
+            .containing(NSPredicate(format: "label == %@ OR value == %@", "Fixture 100", "Fixture 100"))
             .firstMatch
         XCTAssertTrue(fixtureListing.waitForExistence(timeout: 10))
         XCTAssertTrue(fixtureListing.buttons["uninstallExtensionButton"].exists)
@@ -217,6 +220,36 @@ final class BeaconUITests: XCTestCase {
         searchField.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(chip.waitForNonExistence(timeout: 2))
         XCTAssertTrue(searchField.exists)
+    }
+
+    @MainActor
+    func testSettingsWorkFromTheKeyboard() throws {
+        let app = application(favoriteIDs: ["command:settings"])
+        app.launch()
+
+        let searchField = app.textFields["launcherSearchField"]
+        XCTAssertTrue(searchField.waitForExistence(timeout: 2))
+        searchField.typeKey(.return, modifierFlags: [])
+
+        let generalTab = app.buttons["settingsTab-general"]
+        XCTAssertTrue(generalTab.waitForExistence(timeout: 2))
+        XCTAssertTrue(generalTab.isSelected)
+        app.typeKey(.rightArrow, modifierFlags: [])
+        XCTAssertTrue(app.buttons["settingsTab-extensions"].isSelected)
+        app.typeKey(.tab, modifierFlags: .control)
+        XCTAssertTrue(app.buttons["settingsTab-clipboard"].isSelected)
+        app.typeKey(.rightArrow, modifierFlags: [])
+        XCTAssertTrue(app.buttons["settingsTab-updates"].isSelected)
+
+        let automaticUpdates = app.descendants(matching: .any)["automaticUpdatesToggle"]
+        XCTAssertTrue(automaticUpdates.waitForExistence(timeout: 2))
+        XCTAssertEqual(automaticUpdates.value as? Int, 0)
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertEqual(automaticUpdates.value as? Int, 1)
+
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(generalTab.waitForNonExistence(timeout: 2))
     }
 
     @MainActor

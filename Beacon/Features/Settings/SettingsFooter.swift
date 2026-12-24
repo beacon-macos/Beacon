@@ -1,0 +1,58 @@
+import SwiftUI
+
+/// The keys that work on the current selection.
+struct SettingsFooter: View {
+    let model: SettingsModel
+
+    private var scheme: ColorScheme {
+        model.scheme
+    }
+
+    var body: some View {
+        HStack(spacing: 18) {
+            if model.isRecordingShortcut {
+                Spacer()
+                KeyHint("esc", action: "cancel", scheme: scheme)
+            } else {
+                hints
+                Spacer()
+                KeyHint("esc", action: "close", scheme: scheme)
+            }
+        }
+        .font(.beacon(11))
+        .padding(.horizontal, 24)
+        .frame(height: 34)
+    }
+
+    @ViewBuilder
+    private var hints: some View {
+        if let control = model.selectedControl {
+            KeyHint("↑", "↓", action: "move", scheme: scheme)
+            if control == .theme {
+                KeyHint("←", "→", action: "choose", scheme: scheme)
+            } else if model.isEnabled(control) {
+                KeyHint("↩", action: returnAction(for: control), scheme: scheme)
+            }
+            KeyHint("⌘", "1–\(SettingsTab.allCases.count)", action: "switch tab", scheme: scheme)
+        } else {
+            KeyHint("←", "→", action: "switch tab", scheme: scheme)
+            if !model.tab.controls.isEmpty {
+                KeyHint("↓", action: "select setting", scheme: scheme)
+            }
+        }
+    }
+
+    private func returnAction(for control: SettingsControl) -> String {
+        switch control {
+        case .theme: "choose"
+        case .shortcut: "record"
+        case .resetShortcut: "reset"
+        case .manageExtensions: "open"
+        case .clipboardHistory: model.clipboardHistory.isEnabled ? "turn off" : "turn on"
+        case .clearClipboardHistory: "clear"
+        case .automaticUpdates: model.updater.automaticallyInstallsUpdates ? "turn off" : "turn on"
+        case .update:
+            if model.updater.release == nil { "check" } else if model.updater.canInstallUpdate { "update" } else { "download" }
+        }
+    }
+}

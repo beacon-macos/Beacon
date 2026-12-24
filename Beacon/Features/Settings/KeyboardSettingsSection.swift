@@ -1,13 +1,52 @@
 import SwiftUI
 
-/// Lists the launcher's keys.
+/// Lists the keys of the launcher and of the settings.
 struct KeyboardSettingsSection: View {
     let scheme: ColorScheme
 
     var body: some View {
-        SettingsSection(title: "Keyboard", scheme: scheme) {
+        HStack(alignment: .top, spacing: 28) {
+            KeyList(
+                title: "launcher",
+                hints: [
+                    ("Open selection", ["↩"]),
+                    ("Move selection", ["↑", "↓"]),
+                    ("Toggle favorite", ["⌘", "K"]),
+                    ("Rearrange favorites", ["⌥", "↑", "↓"]),
+                    ("Go back or close", ["esc"])
+                ],
+                scheme: scheme
+            )
+            KeyList(
+                title: "settings",
+                hints: [
+                    ("Switch tab", ["←", "→"]),
+                    ("Open a tab", ["⌘", "1–\(SettingsTab.allCases.count)"]),
+                    ("Move selection", ["↑", "↓"]),
+                    ("Change setting", ["↩"]),
+                    ("Close settings", ["esc"])
+                ],
+                scheme: scheme
+            )
+        }
+        .padding(.vertical, 14)
+    }
+}
+
+private struct KeyList: View {
+    let title: String
+    let hints: [(action: String, keys: [String])]
+    let scheme: ColorScheme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.beacon(11.5, weight: .semibold))
+                .foregroundStyle(Color.beaconAccent(scheme))
+                .accessibilityAddTraits(.isHeader)
+
             VStack(spacing: 0) {
-                ForEach(Array(keyboardHints.enumerated()), id: \.offset) { index, hint in
+                ForEach(Array(hints.enumerated()), id: \.offset) { index, hint in
                     if index > 0 {
                         BeaconRule(scheme: scheme)
                     }
@@ -26,15 +65,6 @@ struct KeyboardSettingsSection: View {
                 }
             }
         }
-    }
-
-    private var keyboardHints: [(action: String, keys: [String])] {
-        [
-            ("Open selection", ["↩"]),
-            ("Move selection", ["↑", "↓"]),
-            ("Add or remove favorite", ["⌘", "K"]),
-            ("Rearrange favorites", ["⌥", "↑", "↓"]),
-            ("Go back or close Beacon", ["esc"])
-        ]
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

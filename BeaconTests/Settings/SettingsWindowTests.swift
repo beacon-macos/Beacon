@@ -63,6 +63,40 @@ struct SettingsWindowTests {
         }
     }
 
+    @Test func commandDigitOpensATab() throws {
+        try withSettingsWindow { window in
+            let content = try #require(window.contentViewController as? NSHostingController<SettingsView>)
+            let commandFour = try keyDown("4", keyCode: 21, modifiers: .command)
+            #expect(window.performKeyEquivalent(with: commandFour))
+            #expect(content.rootView.model.tab == .updates)
+        }
+    }
+
+    @Test func returnOnTheShortcutRecordsTheNextKeys() async throws {
+        let controller = try makeController(named: #function)
+        let window = try #require(controller.window)
+        let model = try #require(window.contentViewController as? NSHostingController<SettingsView>).rootView.model
+        let recorder = try #require(findRecorder(in: window.contentView))
+        let down = try keyDown("\u{F701}", keyCode: 125)
+        window.sendEvent(down)
+        window.sendEvent(down)
+        window.sendEvent(try keyDown("\r", keyCode: 36))
+        try await waitUntil {
+            window.layoutIfNeeded()
+            return recorder.isRecording
+        }
+
+        // While recording, ⌘2 is a shortcut and not a way to another tab.
+        let commandTwo = try keyDown("2", keyCode: 19, modifiers: .command)
+        window.sendEvent(commandTwo)
+        #expect(model.shortcuts.shortcut == Beacon.KeyboardShortcut(event: commandTwo))
+        #expect(model.tab == .general)
+        #expect(!model.isRecordingShortcut)
+
+        window.sendEvent(commandTwo)
+        #expect(model.tab == .extensions)
+    }
+
     @Test func recorderChangesTheShortcutOnlyWhileRecording() throws {
         try withSettingsWindow { window in
             let recorder = try #require(findRecorder(in: window.contentView))
@@ -81,13 +115,16 @@ struct SettingsWindowTests {
     }
 
     private func withSettingsWindow(named name: String = #function, _ body: (NSWindow) throws -> Void) throws {
+        try body(try #require(makeController(named: name).window))
+    }
+
+    private func makeController(named name: String) throws -> SettingsWindowController {
         let dependencies = AppDependencies(defaults: isolatedDefaults(named: name))
         let controller = SettingsWindowController { onClose in
             SettingsView(dependencies: dependencies, onClose: onClose)
         }
-        let window = try #require(controller.window)
-        window.layoutIfNeeded()
-        try body(window)
+        controller.window?.layoutIfNeeded()
+        return controller
     }
 
     private func closes(_ window: NSWindow, _ action: () -> Void) -> Bool {

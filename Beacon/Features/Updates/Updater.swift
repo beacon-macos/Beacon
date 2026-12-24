@@ -81,6 +81,11 @@ final class Updater {
             && fileManager.isWritableFile(atPath: applicationURL.deletingLastPathComponent().path)
     }
 
+    /// Whether a check or an installation is running, so there is nothing to start.
+    var isBusy: Bool {
+        isChecking || phase == .downloading || phase == .installed
+    }
+
     func checkForUpdates() async {
         switch phase {
         case .downloading, .ready, .installed: return

@@ -1,57 +1,56 @@
-import AppKit
 import SwiftUI
 
-/// Puts together the settings sections, which live with the features they belong to.
+/// Shows one tab at a time. The sections live with the features they belong to.
 struct SettingsView: View {
-    let appearance: AppearanceSettings
-    let shortcuts: ShortcutSettings
-    let clipboardHistory: ClipboardHistory
-    let updater: Updater
-    let onManageExtensions: () -> Void
-    let onInstallUpdate: () -> Void
+    let model: SettingsModel
     let onClose: () -> Void
 
     private var scheme: ColorScheme {
-        appearance.colorScheme
+        model.scheme
     }
 
     var body: some View {
         VStack(spacing: 0) {
             SettingsTitleBar(scheme: scheme, onClose: onClose)
             BeaconRule(scheme: scheme)
+            SettingsTabBar(model: model)
+            BeaconRule(scheme: scheme)
             ScrollView {
-                sections
+                section
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 10)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("settingsView")
             }
             .scrollBounceBehavior(.basedOnSize)
+            .id(model.tab)
+            // The same height for every tab keeps the window still while switching.
+            .frame(height: 240)
+            BeaconRule(scheme: scheme)
+            SettingsFooter(model: model)
         }
         .frame(width: 640)
-        .frame(maxHeight: maximumHeight)
-        .fixedSize(horizontal: false, vertical: true)
+        .fixedSize()
         .background(Color.beaconCanvas(scheme))
         .overlay {
             Rectangle()
                 .strokeBorder(Color.beaconBorder(scheme))
                 .allowsHitTesting(false)
         }
-        .background(WindowAppearance(appearance: appearance.theme.appearance))
+        .background(WindowAppearance(appearance: model.appearance.theme.appearance))
         .animation(.easeInOut(duration: 0.25), value: scheme)
     }
 
-    private var sections: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            GeneralSettingsSection(appearance: appearance, shortcuts: shortcuts)
-            ExtensionSettingsSection(scheme: scheme, onManageExtensions: onManageExtensions)
-            ClipboardSettingsSection(history: clipboardHistory, scheme: scheme)
-            UpdateSettingsSection(updater: updater, scheme: scheme, onInstallUpdate: onInstallUpdate)
-            KeyboardSettingsSection(scheme: scheme)
+    @ViewBuilder
+    private var section: some View {
+        switch model.tab {
+        case .general: GeneralSettingsSection(model: model)
+        case .extensions: ExtensionSettingsSection(model: model)
+        case .clipboard: ClipboardSettingsSection(model: model)
+        case .updates: UpdateSettingsSection(model: model)
+        case .keyboard: KeyboardSettingsSection(scheme: scheme)
         }
-        .padding(24)
-        .accessibilityIdentifier("settingsView")
-    }
-
-    /// Leaves a margin so the window never extends past the screen.
-    private var maximumHeight: CGFloat {
-        (NSScreen.main?.visibleFrame.height ?? 800) - 80
     }
 }
 
