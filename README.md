@@ -2,11 +2,15 @@
 
 Beacon is a fast, native application launcher for macOS. Open it from anywhere with a global keyboard shortcut, search installed apps and common destinations, then press Return to launch the selected result.
 
-<img width="766" height="546" alt="image" src="https://github.com/user-attachments/assets/0d85ee99-caac-4c68-9706-3f0f1478a089" />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/launcher-dark.png">
+  <img src="docs/images/launcher-light.png" width="720" alt="Beacon launcher with favorite apps and commands">
+</picture>
 
 ## Features
 
-- Native SwiftUI and AppKit interface
+- Native SwiftUI and AppKit interface in a flat, monospaced, terminal-inspired style
+- Light and dark appearances that can follow the system
 - Global launcher shortcut (`⌥ Space` by default), including double-tap modifier support
 - Search across system and user Applications folders
 - Case-insensitive, diacritic-insensitive fuzzy matching
@@ -16,7 +20,8 @@ Beacon is a fast, native application launcher for macOS. Open it from anywhere w
 - Web search fallback in the default browser
 - Extensions managed from the launcher, such as opening recent Visual Studio Code projects
 - Keyboard navigation with the arrow keys and Return
-- Configurable shortcut and manual application reindexing
+- Favorites that you can add, remove, and rearrange from the keyboard
+- Configurable global shortcut
 - Update notices in the launcher, or automatic updates from GitHub Releases
 - Menu-bar operation with no Dock icon
 
@@ -89,8 +94,16 @@ Turn on **Install updates automatically** in Beacon Settings to download new ver
 2. Type an application or command name.
 3. Use `↑` and `↓` to move through results.
 4. Press `Return` to open the selected result, or `Esc` to dismiss Beacon.
+5. Press `⌘K` to add the selected result to your favorites or remove it, and `⌥↑` or `⌥↓` to rearrange favorites.
 
-Open **Beacon Settings** from the launcher or menu-bar item to record a different global shortcut or rebuild the application index.
+## Settings
+
+Open **Beacon Settings** from the launcher or the menu-bar item to choose the appearance, record a different global shortcut, and manage extensions, clipboard history, and updates. Close the window with its close button, `Esc`, or `⌘W`.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-dark.png">
+  <img src="docs/images/settings-light.png" width="560" alt="Beacon settings">
+</picture>
 
 ## Calculator
 
@@ -124,6 +137,8 @@ Run the unit and UI test targets with:
 xcodebuild test -project Beacon.xcodeproj -scheme Beacon -destination 'platform=macOS'
 ```
 
+The UI tests open Beacon and control the keyboard and pointer. To run only the unit tests, which stay in the background, add `-only-testing:BeaconTests`.
+
 ## Project structure
 
 ```text
@@ -141,7 +156,7 @@ Beacon/
 ├── KeyboardShortcut.swift          # Shortcut representation and registration
 ├── LauncherModel.swift             # Indexing, matching, and launch behavior
 ├── LauncherPanelController.swift   # Floating launcher panel
-├── SettingsView.swift              # Shortcut and indexing settings
+├── SettingsView.swift              # Settings interface and shortcut recorder
 ├── SettingsWindowController.swift  # Borderless settings window
 └── Updater.swift                   # Update checks, installation, and relaunching
 ```
