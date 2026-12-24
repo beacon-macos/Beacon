@@ -13,7 +13,7 @@ struct SettingsView: View {
             settings
         }
         .scrollBounceBehavior(.basedOnSize)
-        .frame(width: 560)
+        .frame(width: 640)
         .frame(maxHeight: maximumHeight)
         .fixedSize(horizontal: false, vertical: true)
         .background(Color.beaconCanvas(scheme))
@@ -26,31 +26,27 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 20) {
             header
 
-            settingsCard(title: "General") {
+            settingsSection(title: "General") {
                 VStack(alignment: .leading, spacing: 0) {
                     settingRow(
                         title: "Appearance",
                         detail: "Choose how Beacon looks, or follow the system setting."
                     ) {
-                        Picker("Theme", selection: Binding(
-                            get: { model.theme },
-                            set: { newTheme in
-                                withAnimation(.easeInOut(duration: 0.25)) {
-                                    model.updateTheme(newTheme)
+                        ThemePicker(
+                            theme: Binding(
+                                get: { model.theme },
+                                set: { newTheme in
+                                    withAnimation(.easeInOut(duration: 0.25)) {
+                                        model.updateTheme(newTheme)
+                                    }
                                 }
-                            }
-                        )) {
-                            ForEach(AppTheme.allCases) { theme in
-                                Text(theme.displayName).tag(theme)
-                            }
-                        }
-                        .labelsHidden()
-                        .pickerStyle(.segmented)
-                        .frame(width: 190)
+                            ),
+                            scheme: scheme
+                        )
                         .accessibilityIdentifier("themePicker")
                     }
 
-                    Divider().opacity(0.6)
+                    BeaconRule(scheme: scheme)
 
                     settingRow(
                         title: "Open shortcut",
@@ -60,34 +56,27 @@ struct SettingsView: View {
                             ShortcutRecorder(shortcut: model.shortcut) { shortcut in
                                 model.updateShortcut(shortcut)
                             }
-                            .frame(width: 190, height: 34)
+                            .frame(width: 190, height: 28)
                             .accessibilityIdentifier("shortcutRecorder")
 
                             Button {
                                 model.resetShortcut()
                             } label: {
-                                Label("Reset to default", systemImage: "arrow.counterclockwise")
-                                    .font(.system(size: 11, weight: .medium))
+                                Text("Reset to default")
                             }
-                            .buttonStyle(.borderless)
+                            .buttonStyle(BeaconButtonStyle(scheme: scheme))
                             .disabled(model.shortcut == .default)
                         }
                     }
 
                     if let error = model.shortcutRegistrationError {
-                        Label(error, systemImage: "exclamationmark.triangle.fill")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(Color.beaconErrorText(scheme))
-                            .padding(10)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color.beaconErrorBackground(scheme))
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                            .padding([.horizontal, .bottom], 16)
+                        BeaconErrorMessage(message: error, scheme: scheme)
+                            .padding(.bottom, 14)
                     }
                 }
             }
 
-            settingsCard(title: "Extensions") {
+            settingsSection(title: "Extensions") {
                 settingRow(
                     title: "Manage extensions",
                     detail: "Browse, install, update, and remove extensions in the launcher."
@@ -95,11 +84,12 @@ struct SettingsView: View {
                     Button("Manage Extensions") {
                         model.presentExtensions()
                     }
+                    .buttonStyle(BeaconButtonStyle(scheme: scheme))
                     .accessibilityIdentifier("manageExtensionsButton")
                 }
             }
 
-            settingsCard(title: "Clipboard") {
+            settingsSection(title: "Clipboard") {
                 settingRow(
                     title: "Clipboard history",
                     detail: "Keep the last \(ClipboardHistory.maximumEntryCount) texts you copy on this Mac to find them in the launcher. Passwords that apps mark as private are never saved, and turning this off deletes the history."
@@ -107,23 +97,22 @@ struct SettingsView: View {
                     VStack(alignment: .trailing, spacing: 6) {
                         Toggle("Clipboard history", isOn: Bindable(clipboardHistory).isEnabled)
                             .labelsHidden()
-                            .toggleStyle(.switch)
+                            .toggleStyle(BeaconToggleStyle(scheme: scheme))
                             .accessibilityIdentifier("clipboardHistoryToggle")
 
                         Button {
                             clipboardHistory.clear()
                         } label: {
-                            Label("Clear history", systemImage: "trash")
-                                .font(.system(size: 11, weight: .medium))
+                            Text("Clear history")
                         }
-                        .buttonStyle(.borderless)
+                        .buttonStyle(BeaconButtonStyle(scheme: scheme))
                         .disabled(clipboardHistory.entries.isEmpty)
                         .accessibilityIdentifier("clearClipboardHistoryButton")
                     }
                 }
             }
 
-            settingsCard(title: "Updates") {
+            settingsSection(title: "Updates") {
                 VStack(alignment: .leading, spacing: 0) {
                     settingRow(
                         title: "Install updates automatically",
@@ -131,11 +120,11 @@ struct SettingsView: View {
                     ) {
                         Toggle("Install updates automatically", isOn: Bindable(updater).automaticallyInstallsUpdates)
                             .labelsHidden()
-                            .toggleStyle(.switch)
+                            .toggleStyle(BeaconToggleStyle(scheme: scheme))
                             .accessibilityIdentifier("automaticUpdatesToggle")
                     }
 
-                    Divider().opacity(0.6)
+                    BeaconRule(scheme: scheme)
 
                     settingRow(title: updateStatusTitle, detail: updateStatusDetail) {
                         if updater.isChecking || [.downloading, .installed].contains(updater.phase) {
@@ -145,26 +134,28 @@ struct SettingsView: View {
                             Button(updater.canInstallUpdate ? "Update Now" : "Download") {
                                 model.installUpdate()
                             }
+                            .buttonStyle(BeaconButtonStyle(scheme: scheme))
                             .accessibilityIdentifier("installUpdateButton")
                         } else {
                             Button("Check Now") {
                                 Task { await updater.checkForUpdates() }
                             }
+                            .buttonStyle(BeaconButtonStyle(scheme: scheme))
                             .accessibilityIdentifier("checkForUpdatesButton")
                         }
                     }
                 }
             }
 
-            settingsCard(title: "Keyboard") {
+            settingsSection(title: "Keyboard") {
                 VStack(spacing: 0) {
                     ForEach(Array(keyboardHints.enumerated()), id: \.offset) { index, hint in
                         if index > 0 {
-                            Divider().opacity(0.6)
+                            BeaconRule(scheme: scheme)
                         }
                         HStack {
                             Text(hint.action)
-                                .font(.system(size: 12.5))
+                                .font(.beacon(12))
                                 .foregroundStyle(Color.beaconInk(scheme))
                             Spacer()
                             HStack(spacing: 4) {
@@ -173,8 +164,7 @@ struct SettingsView: View {
                                 }
                             }
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 9)
+                        .padding(.vertical, 7)
                     }
                 }
             }
@@ -189,31 +179,19 @@ struct SettingsView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "sparkle.magnifyingglass")
-                .font(.system(size: 20, weight: .semibold))
+        HStack(spacing: 10) {
+            Image(systemName: "chevron.right")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(Color.beaconAccent(scheme))
+                .accessibilityHidden(true)
+            Text("beacon settings")
+                .font(.beacon(15, weight: .semibold))
                 .foregroundStyle(Color.beaconInk(scheme))
-                .frame(width: 40, height: 40)
-                .background(Color.beaconSelection(scheme))
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Beacon")
-                    .font(.system(size: 18, weight: .bold, design: .rounded))
-                    .foregroundStyle(Color.beaconInk(scheme))
-                Text("Launcher settings")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color.beaconMuted(scheme))
-            }
-
             Spacer()
-
-            Text("Version \(appVersion)")
-                .font(.system(size: 11, weight: .medium))
+            Text("v\(appVersion)")
+                .font(.beacon(11))
                 .foregroundStyle(Color.beaconMuted(scheme))
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
-                .background(Color.beaconSelection(scheme), in: Capsule())
+                .accessibilityLabel("Version \(appVersion)")
         }
     }
 
@@ -273,21 +251,17 @@ struct SettingsView: View {
         title: String,
         @ViewBuilder content: () -> Content
     ) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title.uppercased())
-                .font(.system(size: 10.5, weight: .semibold))
-                .tracking(0.6)
-                .foregroundStyle(Color.beaconMuted(scheme))
-                .padding(.leading, 4)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                Text(title.lowercased())
+                    .font(.beacon(11.5, weight: .semibold))
+                    .foregroundStyle(Color.beaconAccent(scheme))
+                    .accessibilityAddTraits(.isHeader)
+                BeaconRule(scheme: scheme)
+            }
 
             content()
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.beaconCard(scheme))
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .strokeBorder(Color.beaconCardBorder(scheme))
-                )
         }
     }
 
@@ -297,12 +271,12 @@ struct SettingsView: View {
         @ViewBuilder content: () -> Content
     ) -> some View {
         HStack(alignment: .center, spacing: 16) {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(title)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.beacon(12.5, weight: .medium))
                     .foregroundStyle(Color.beaconInk(scheme))
                 Text(detail)
-                    .font(.system(size: 11.5))
+                    .font(.beacon(11))
                     .foregroundStyle(Color.beaconMuted(scheme))
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -310,7 +284,7 @@ struct SettingsView: View {
 
             content()
         }
-        .padding(16)
+        .padding(.vertical, 14)
     }
 }
 
@@ -320,15 +294,43 @@ private struct KeyCap: View {
 
     var body: some View {
         Text(key)
-            .font(.system(size: 11, weight: .semibold, design: .rounded))
+            .font(.beacon(11))
             .foregroundStyle(Color.beaconInk(scheme))
-            .frame(minWidth: 22, minHeight: 20)
             .padding(.horizontal, 4)
-            .background(Color.beaconKeycapBackground(scheme), in: RoundedRectangle(cornerRadius: 5))
-            .overlay(
-                RoundedRectangle(cornerRadius: 5)
-                    .strokeBorder(Color.beaconKeycapBorder(scheme))
-            )
+            .frame(minWidth: 22, minHeight: 20)
+            .overlay(Rectangle().strokeBorder(Color.beaconBorder(scheme)))
+    }
+}
+
+private struct ThemePicker: View {
+    @Binding var theme: AppTheme
+    let scheme: ColorScheme
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(AppTheme.allCases) { option in
+                Button {
+                    theme = option
+                } label: {
+                    BeaconSegment(
+                        title: option.displayName.lowercased(),
+                        isSelected: option == theme,
+                        scheme: scheme
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .overlay(Rectangle().strokeBorder(Color.beaconBorder(scheme)).allowsHitTesting(false))
+        .fixedSize()
+        .accessibilityRepresentation {
+            Picker("Theme", selection: $theme) {
+                ForEach(AppTheme.allCases) { option in
+                    Text(option.displayName).tag(option)
+                }
+            }
+            .pickerStyle(.segmented)
+        }
     }
 }
 
@@ -346,6 +348,8 @@ private final class SettingsWindowFocusingView: NSView {
         guard let window else { return }
 
         window.tabbingMode = .disallowed
+        window.titlebarAppearsTransparent = true
+        window.backgroundColor = BeaconColor.canvas.dynamicNSColor
 
         DispatchQueue.main.async { [weak self] in
             guard let window = self?.window else { return }
@@ -457,28 +461,21 @@ private final class ShortcutRecorderView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
 
-        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 7, yRadius: 7)
-        let fillColor: NSColor = isRecording
-            ? NSColor.beaconDynamic(light: .white, dark: NSColor(white: 1, alpha: 0.18))
-            : NSColor.beaconDynamic(
-                light: NSColor(calibratedRed: 0.973, green: 0.969, blue: 0.953, alpha: 1),
-                dark: NSColor(white: 1, alpha: 0.08)
-            )
-        fillColor.setFill()
-        path.fill()
-        let strokeColor: NSColor = isRecording
-            ? NSColor.controlAccentColor.withAlphaComponent(0.75)
-            : NSColor.beaconDynamic(light: NSColor(white: 0, alpha: 0.10), dark: NSColor(white: 1, alpha: 0.14))
-        strokeColor.setStroke()
-        path.lineWidth = isRecording ? 1.5 : 1
+        let fillColor = isRecording ? BeaconColor.selection : BeaconColor.canvas
+        fillColor.dynamicNSColor.setFill()
+        bounds.fill()
+        let path = NSBezierPath(rect: bounds.insetBy(dx: 0.5, dy: 0.5))
+        let strokeColor = isRecording ? BeaconColor.accent : BeaconColor.border
+        strokeColor.dynamicNSColor.setStroke()
+        path.lineWidth = 1
         path.stroke()
 
         let text = isRecording ? "Type shortcut…" : shortcut.displayName
         let style = NSMutableParagraphStyle()
         style.alignment = .center
         let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: 13, weight: .semibold),
-            .foregroundColor: isRecording ? NSColor.secondaryLabelColor : NSColor.labelColor,
+            .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .medium),
+            .foregroundColor: (isRecording ? BeaconColor.muted : BeaconColor.ink).dynamicNSColor,
             .paragraphStyle: style
         ]
         let height = (text as NSString).size(withAttributes: attributes).height
@@ -498,28 +495,6 @@ private final class ShortcutRecorderView: NSView {
             detector.reset()
             doubleModifierDetectors[modifier] = detector
         }
-    }
-}
-
-extension Color {
-    static func beaconErrorText(_ scheme: ColorScheme) -> Color {
-        scheme == .dark
-            ? Color(red: 0.95, green: 0.62, blue: 0.56)
-            : Color(red: 0.57, green: 0.25, blue: 0.22)
-    }
-
-    static func beaconErrorBackground(_ scheme: ColorScheme) -> Color {
-        scheme == .dark
-            ? Color(red: 0.30, green: 0.16, blue: 0.14)
-            : Color(red: 0.98, green: 0.92, blue: 0.91)
-    }
-
-    static func beaconCard(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color.white.opacity(0.05) : Color.white.opacity(0.75)
-    }
-
-    static func beaconCardBorder(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.07)
     }
 }
 

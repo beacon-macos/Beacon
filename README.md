@@ -129,6 +129,7 @@ xcodebuild test -project Beacon.xcodeproj -scheme Beacon -destination 'platform=
 ```text
 Beacon/
 ├── BeaconApp.swift                 # App lifecycle and menu-bar entry
+├── BeaconStyle.swift               # Shared colors, fonts, and controls
 ├── Calculator.swift                # Arithmetic for the calculator result
 ├── ClipboardHistory.swift          # Clipboard history recording and storage
 ├── ContentView.swift               # Launcher interface

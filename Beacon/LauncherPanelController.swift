@@ -30,12 +30,7 @@ final class LauncherPanelController: NSWindowController, NSWindowDelegate {
         panel.isOpaque = false
         panel.hasShadow = true
         panel.animationBehavior = .utilityWindow
-        let contentView = NSHostingView(rootView: ContentView(model: model))
-        contentView.wantsLayer = true
-        contentView.layer?.cornerRadius = 14
-        contentView.layer?.cornerCurve = .continuous
-        contentView.layer?.masksToBounds = true
-        panel.contentView = contentView
+        panel.contentView = NSHostingView(rootView: ContentView(model: model))
         panel.setFrameAutosaveName("BeaconLauncherPanel")
 
         super.init(window: panel)

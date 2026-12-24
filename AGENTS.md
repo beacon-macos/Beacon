@@ -19,6 +19,7 @@ The project intentionally has no third-party dependencies.
 ## Important files
 
 - `Beacon/BeaconApp.swift`: application lifecycle, menu-bar entry, and service wiring
+- `Beacon/BeaconStyle.swift`: shared palette, monospaced font, and square controls for the launcher and settings
 - `Beacon/ContentView.swift`: launcher interface, the extensions and clipboard history pages, and keyboard interaction
 - `Beacon/LauncherModel.swift`: indexing, search, selection, commands, and launching
 - `Beacon/LauncherPanelController.swift`: floating AppKit panel behavior
