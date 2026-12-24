@@ -124,7 +124,7 @@ struct KeyboardShortcut: Equatable, Sendable {
         return result
     }
 
-    private static func keyName(for keyCode: UInt32) -> String {
+    static func keyName(for keyCode: UInt32) -> String {
         let namedKeys: [UInt32: String] = [
             UInt32(kVK_Space): "Space",
             UInt32(kVK_Return): "↩",
