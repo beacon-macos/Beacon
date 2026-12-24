@@ -133,7 +133,6 @@ final class ShortcutRecorderView: NSView {
         path.lineWidth = 1
         path.stroke()
 
-        let text = isRecording ? "Type shortcut…" : shortcut.displayName
         let style = NSMutableParagraphStyle()
         style.alignment = .center
         let attributes: [NSAttributedString.Key: Any] = [
@@ -141,11 +140,17 @@ final class ShortcutRecorderView: NSView {
             .foregroundColor: (isRecording ? BeaconColor.muted : BeaconColor.ink).dynamicNSColor,
             .paragraphStyle: style
         ]
-        let height = (text as NSString).size(withAttributes: attributes).height
-        (text as NSString).draw(
-            in: NSRect(x: 8, y: (bounds.height - height) / 2, width: bounds.width - 16, height: height),
-            withAttributes: attributes
+        let text = NSMutableAttributedString(
+            string: isRecording ? "Type shortcut…" : shortcut.displayName,
+            attributes: attributes
         )
+        if !isRecording {
+            // Kerning separates the keys, because a space of any kind is a full character wide in a monospaced font.
+            let modifiersLength = shortcut.keyCapComponents.dropLast().joined().utf16.count
+            text.addAttribute(.kern, value: 3, range: NSRange(location: 0, length: modifiersLength))
+        }
+        let height = text.size().height
+        text.draw(in: NSRect(x: 8, y: (bounds.height - height) / 2, width: bounds.width - 16, height: height))
     }
 
     override func resetCursorRects() {
