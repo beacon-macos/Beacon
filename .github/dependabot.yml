@@ -1,0 +1,16 @@
+version: 2
+updates:
+  # Keeps the commit SHAs that the workflows are pinned to, and their version comments, up to date.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # A compromised release is usually found and withdrawn within days.
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns:
+          - "*"

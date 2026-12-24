@@ -33,7 +33,8 @@ The code is organized in vertical slices: everything a feature needs, from its l
 - `Beacon/Shared/`: the palette, font, and controls, and `Workspace`, which wraps `NSWorkspace`
 - `BeaconTests/`: unit tests using Swift Testing, in the same folders as the features; `Support/` has shared helpers
 - `BeaconUITests/`: UI test target
-- `.github/workflows/build-and-release.yml`: CI tests, builds, the Release Please pull request, and publishing a release when that pull request is merged
+- `.github/workflows/build-and-release.yml`: CI tests, builds, the Release Please pull request, and a draft release with its packages when that pull request is merged
+- `scripts/`: `update-key.swift` creates the update signing key and signs with it, and `publish-release.sh` checks, signs, and publishes a draft release; only the maintainer runs them
 - `release-please-config.json`, `.release-please-manifest.json`: Release Please settings and the last released version; Release Please updates the manifest and `CHANGELOG.md`
 
 How the parts work together:
@@ -57,6 +58,8 @@ How the parts work together:
 - Do not edit or commit `xcuserdata`, DerivedData, build products, or generated release packages.
 - Do not change signing, entitlements, the deployment target, bundle identifiers, or release behavior unless explicitly requested.
 - Do not create or push tags or publish a GitHub Release unless explicitly requested.
+- Never create, read, or print the real update signing key, and never store it in GitHub. Tests use throwaway keys.
+- Pin GitHub Actions to a full commit SHA with the version in a comment.
 
 ## Build and test
 

@@ -3,16 +3,20 @@ import Foundation
 import Security
 
 extension Updater {
-    /// Extracts into a temporary folder on the application's volume so the result can be swapped into place.
+    /// Verifies the archive in memory, then extracts it into a temporary folder on the application's volume so the
+    /// result can be swapped into place.
     nonisolated static func unpack(
         _ data: Data,
         archive: Release.Archive,
+        signature: Data,
+        publicKeys: [String],
         version: String,
         bundleIdentifier: String?,
         replacing applicationURL: URL
     ) throws -> URL {
         let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         guard digest == archive.sha256 else { throw UpdateError.damagedArchive }
+        try verify(data, signature: signature, publicKeys: publicKeys)
 
         let fileManager = FileManager.default
         let directory = try fileManager.url(

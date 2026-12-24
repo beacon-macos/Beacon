@@ -143,4 +143,4 @@ The title is the squash-merge commit message, so it must stand on its own in the
 - Keep each pull request focused on one concern.
 - Confirm that the project builds and tests pass locally.
 
-GitHub Actions runs the unit tests on every pull request targeting `master`; the release packages are built after merging. After a merge, Release Please adds the change to the open release pull request, and merging that pull request publishes the release. Do not edit `CHANGELOG.md` or `.release-please-manifest.json` or create release tags by hand.
+GitHub Actions runs the unit tests on every pull request targeting `master`; the release packages are built after merging. After a merge, Release Please adds the change to the open release pull request, and merging that pull request creates a draft release, which the maintainer signs and publishes with `scripts/publish-release.sh`. Do not edit `CHANGELOG.md` or `.release-please-manifest.json` or create release tags by hand.

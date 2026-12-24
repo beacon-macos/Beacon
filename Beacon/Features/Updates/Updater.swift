@@ -16,6 +16,7 @@ final class Updater {
 
     nonisolated static let repositoryName = "dhkey/Beacon"
     nonisolated static let latestReleaseURL = URL(string: "https://api.github.com/repos/\(repositoryName)/releases/latest")!
+    nonisolated static let downloadsURL = URL(string: "https://github.com/\(repositoryName)/releases/download")!
     /// Tells the relaunched application to start without showing the launcher.
     nonisolated static let backgroundRelaunchArgument = "--updated-in-background"
 
@@ -42,6 +43,8 @@ final class Updater {
     private let applicationURL: URL
     private let bundleIdentifier: String?
     private let latestReleaseURL: URL
+    private let downloadsURL: URL
+    private let signingPublicKeys: [String]
     private let session: URLSession
     private let defaults: UserDefaults
     private var preparation: Task<Void, Never>?
@@ -53,6 +56,8 @@ final class Updater {
         applicationURL: URL = Bundle.main.bundleURL,
         bundleIdentifier: String? = Bundle.main.bundleIdentifier,
         latestReleaseURL: URL = Updater.latestReleaseURL,
+        downloadsURL: URL = Updater.downloadsURL,
+        signingPublicKeys: [String] = Updater.signingPublicKeys,
         session: URLSession = .shared
     ) {
         self.defaults = defaults
@@ -60,6 +65,8 @@ final class Updater {
         self.applicationURL = applicationURL
         self.bundleIdentifier = bundleIdentifier
         self.latestReleaseURL = latestReleaseURL
+        self.downloadsURL = downloadsURL
+        self.signingPublicKeys = signingPublicKeys
         self.session = session
         automaticallyInstallsUpdates = defaults.bool(forKey: Keys.automaticallyInstallsUpdates)
         lastCheckDate = defaults.object(forKey: Keys.lastCheckDate) as? Date
@@ -85,7 +92,8 @@ final class Updater {
         onChange?()
 
         do {
-            let latestRelease = try Self.release(from: try await download(latestReleaseURL))
+            let feed = try await Self.download(latestReleaseURL, limit: DownloadLimit.feed, session: session)
+            let latestRelease = try Self.release(from: feed, downloadsURL: downloadsURL)
             release = latestRelease.version.isNewerVersion(than: currentVersion) ? latestRelease : nil
             phase = .idle
             lastCheckDate = .now
@@ -113,13 +121,18 @@ final class Updater {
             phase = .downloading
             onChange?()
             do {
-                let data = try await download(archive.url)
+                guard let signatureURL = archive.signatureURL else { throw UpdateError.missingReleaseSignature }
+                let signature = try await Self.download(signatureURL, limit: DownloadLimit.signature, session: session)
+                let data = try await Self.download(archive.url, limit: DownloadLimit.archive, session: session)
                 let applicationURL = applicationURL
                 let bundleIdentifier = bundleIdentifier
+                let signingPublicKeys = signingPublicKeys
                 preparedApplicationURL = try await Task.detached(priority: .utility) {
                     try Self.unpack(
                         data,
                         archive: archive,
+                        signature: signature,
+                        publicKeys: signingPublicKeys,
                         version: release.version,
                         bundleIdentifier: bundleIdentifier,
                         replacing: applicationURL
@@ -182,20 +195,37 @@ final class Updater {
         NSApp.terminate(nil)
     }
 
-    private func download(_ url: URL) async throws -> Data {
+    /// Stops once the response exceeds `limit` bytes, even when the server announced a smaller size or none.
+    @concurrent
+    nonisolated static func download(_ url: URL, limit: Int, session: URLSession) async throws -> Data {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        let data: Data
-        let response: URLResponse
         do {
-            (data, response) = try await session.data(for: request)
+            let (bytes, response) = try await session.bytes(for: request)
+            defer { bytes.task.cancel() }
+            if let response = response as? HTTPURLResponse, response.statusCode != 200 {
+                throw UpdateError.download("GitHub returned HTTP \(response.statusCode).")
+            }
+            guard response.expectedContentLength <= limit else { throw UpdateError.tooLarge }
+
+            var data = Data()
+            for try await byte in bytes {
+                guard data.count < limit else { throw UpdateError.tooLarge }
+                data.append(byte)
+            }
+            return data
+        } catch let error as UpdateError {
+            throw error
         } catch {
             throw UpdateError.download(error.localizedDescription)
         }
-        if let response = response as? HTTPURLResponse, response.statusCode != 200 {
-            throw UpdateError.download("GitHub returned HTTP \(response.statusCode).")
-        }
-        return data
+    }
+
+    /// Far above the real sizes, but low enough that a bad response cannot fill the memory.
+    private enum DownloadLimit {
+        static let feed = 2_000_000
+        static let archive = 100_000_000
+        static let signature = 1_000
     }
 
     private enum Keys {
