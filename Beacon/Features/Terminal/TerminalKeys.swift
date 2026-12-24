@@ -1,5 +1,17 @@
 import AppKit
 
+/// What the shell gets for keys that are pressed together with ⌃, and for some others.
+nonisolated enum ControlCharacter {
+    static let interrupt: Character = "\u{3}"
+    static let endOfInput: Character = "\u{4}"
+    static let endOfLine: Character = "\u{5}"
+    static let clearScreen: Character = "\u{C}"
+    static let returnKey: Character = "\r"
+    static let clearLine: Character = "\u{15}"
+    static let escape: Character = "\u{1B}"
+    static let delete: Character = "\u{7F}"
+}
+
 /// Turns key presses into what a terminal sends to its program.
 enum TerminalKeys {
     /// Returns `nil` for keys that mean nothing to a terminal.

@@ -128,13 +128,13 @@ final class TerminalSession {
     func run(_ command: String) {
         guard !isRunningProgram else { return }
         if isRunning {
-            // Goes to the end of the line and deletes it. In zsh and bash, ⌃Y brings it back.
-            send("\u{5}\u{15}")
+            // In zsh and bash, ⌃Y brings back what this deletes.
+            send("\(ControlCharacter.endOfLine)\(ControlCharacter.clearLine)")
         } else {
             start()
         }
         send(TerminalKeys.input(forPasted: command, isBracketed: screen.bracketsPastedText))
-        send("\r")
+        send(String(ControlCharacter.returnKey))
     }
 
     /// Asks the running program to end. Trying again ends it without asking.
@@ -148,7 +148,7 @@ final class TerminalSession {
     func clear() {
         guard !isRunningProgram else { return }
         publisher?.clearScrollback()
-        send("\u{C}")
+        send(String(ControlCharacter.clearScreen))
     }
 
     /// Tells the shell that its terminal is gone, as closing a terminal window does.
@@ -176,6 +176,7 @@ final class TerminalSession {
         guard programName != self.programName else { return }
         self.programName = programName
         if programName == nil {
+            stoppedGroup = nil
             onProgramEnd?()
         }
     }

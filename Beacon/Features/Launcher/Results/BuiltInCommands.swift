@@ -28,7 +28,7 @@ extension LauncherResult {
             target: .clipboardHistory
         ),
         .terminal,
-        .newCommand,
+        .newSavedCommand,
         LauncherResult(
             id: LauncherResultID.applications,
             title: "Applications",

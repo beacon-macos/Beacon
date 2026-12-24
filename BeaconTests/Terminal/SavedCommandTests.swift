@@ -17,7 +17,7 @@ struct SavedCommandTests {
         let defaults = isolatedDefaults(named: #function)
         let model = LauncherModel(defaults: defaults)
         model.query = "save terminal command"
-        #expect(model.selectedResult?.target == .newCommand)
+        #expect(model.selectedResult?.target == .newSavedCommand)
         model.runSelected()
         #expect(model.results.isEmpty)
         #expect(model.query.isEmpty)
@@ -114,7 +114,7 @@ struct SavedCommandTests {
         try await waitUntil { terminal.text.hasSuffix("input\ninput") }
         #expect(terminal.recentCommand == "cat")
 
-        #expect(model.chooseOption(.newCommand("cat")))
+        #expect(model.chooseOption(.newSavedCommand("cat")))
         #expect(model.query == "cat")
         #expect(model.results.map(\.target) == [.saveCommand("cat")])
     }

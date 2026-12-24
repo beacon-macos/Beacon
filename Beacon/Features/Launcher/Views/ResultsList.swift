@@ -105,7 +105,7 @@ struct ResultsList: View {
         case LauncherResultID.settings: "openBeaconSettingsResult"
         case LauncherResultID.clipboardHistory: "clipboardHistoryResult"
         case LauncherResultID.terminal: "terminalResult"
-        case LauncherResultID.newCommand: "newCommandResult"
+        case LauncherResultID.newSavedCommand: "newCommandResult"
         case LauncherResultID.saveCommand: "saveCommandResult"
         case LauncherResultID.calculation: "calculationResult"
         case LauncherResultID.update: "updateResult"

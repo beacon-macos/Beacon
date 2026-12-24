@@ -18,7 +18,7 @@ struct ResultOption: Hashable {
         case leaveTerminal
         case stopTerminalProgram
         case clearTerminal
-        case newCommand(String)
+        case newSavedCommand(String)
         case deleteSavedCommand(String)
     }
 

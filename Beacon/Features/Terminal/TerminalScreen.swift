@@ -5,24 +5,6 @@ import Foundation
 /// It knows the sequences that programs for `xterm-256color` use, and does not report the mouse. Lines have numbers that
 /// stay the same while they scroll, so a selection or a scroll position can refer to them.
 nonisolated struct TerminalScreen: Equatable, Sendable {
-    enum Color: Hashable, Sendable {
-        /// One of 256 colors, of which the first 16 belong to the theme.
-        case indexed(UInt8)
-        case rgb(UInt32)
-    }
-
-    struct Style: Hashable, Sendable {
-        var foreground: Color?
-        var background: Color?
-        var isBold = false
-        var isFaint = false
-        var isItalic = false
-        var isUnderlined = false
-        var isInverse = false
-        var isHidden = false
-        var isStruckThrough = false
-    }
-
     struct Cell: Equatable, Sendable {
         var character: Character = " "
         var style = Style()
@@ -44,6 +26,7 @@ nonisolated struct TerminalScreen: Equatable, Sendable {
     }
 
     static let maximumScrollbackCount = 5_000
+    private static let tabWidth = 8
 
     let size: TerminalSize
     private(set) var rows: [[Cell]]
@@ -51,6 +34,7 @@ nonisolated struct TerminalScreen: Equatable, Sendable {
     private(set) var scrollback: [[Cell]] = []
     /// The number of the first line on the screen.
     private(set) var firstRowNumber = 0
+    /// Its row counts from the top of the screen.
     private(set) var cursor = Position()
     private(set) var isCursorVisible = true
     /// Whether a program such as vim has a screen of its own, which disappears when it ends.
@@ -69,11 +53,12 @@ nonisolated struct TerminalScreen: Equatable, Sendable {
     private var usesOriginMode = false
     private var usesLineDrawing = false
     private var savedCursor = SavedCursor()
+    /// What to go back to when a program leaves the alternate screen.
     private var mainRows: [[Cell]] = []
     private var mainCursor = SavedCursor()
     private var lastCharacter: Character = " "
+    /// Answers to the program's questions that were not passed on yet.
     private var reply = Data()
-
     private var parser = TerminalParser()
 
     init(size: TerminalSize) {
@@ -90,6 +75,11 @@ nonisolated struct TerminalScreen: Equatable, Sendable {
     /// The number of the oldest line that is still there. Programs with a screen of their own hide the older lines.
     var firstLineNumber: Int {
         isAlternate ? firstRowNumber : firstRowNumber - scrollback.count
+    }
+
+    /// The line number of the row that the cursor is in, and its column.
+    var cursorLinePosition: Position {
+        Position(row: firstRowNumber + cursor.row, column: cursor.column)
     }
 
     func cells(ofLine number: Int) -> [Cell] {
@@ -161,24 +151,25 @@ nonisolated extension TerminalScreen {
     }
 
     private mutating func put(_ scalar: Unicode.Scalar) {
-        let width = Self.width(of: scalar)
+        let width = TerminalCharacters.width(of: scalar)
         if width == 0 {
             combine(scalar)
         } else {
-            put(usesLineDrawing ? Self.lineDrawing[scalar] ?? Character(scalar) : Character(scalar), width: width)
+            let lineDrawing = usesLineDrawing ? TerminalCharacters.lineDrawing[scalar] : nil
+            put(lineDrawing ?? Character(scalar), width: width)
         }
     }
 
     private mutating func performControl(_ byte: UInt8) {
         switch byte {
-        case 0x08:
+        case 0x08: // Backspace
             cursor.column = max(cursor.column - 1, 0)
             isWrapPending = false
-        case 0x09:
-            cursor.column = min((cursor.column / 8 + 1) * 8, size.columns - 1)
-        case 0x0A...0x0C:
+        case 0x09: // Tab
+            moveToNextTabStop()
+        case 0x0A...0x0C: // Line feed, and two others that work like it
             lineFeed()
-        case 0x0D:
+        case 0x0D: // Return
             cursor.column = 0
             isWrapPending = false
         default:
@@ -186,29 +177,33 @@ nonisolated extension TerminalScreen {
         }
     }
 
+    private mutating func moveToNextTabStop() {
+        cursor.column = min((cursor.column / Self.tabWidth + 1) * Self.tabWidth, size.columns - 1)
+    }
+
     private mutating func performEscape(_ final: Character, intermediate: Character?) {
         switch (intermediate, final) {
-        case ("(", _):
+        case ("(", _): // Choose letters or line drawing characters
             usesLineDrawing = final == "0"
-        case ("#", "8"):
+        case ("#", "8"): // Fill the screen to test it
             rows = Array(repeating: Array(repeating: Cell(character: "E"), count: size.columns), count: size.rows)
-        case (nil, "7"):
+        case (nil, "7"): // Save the cursor
             savedCursor = currentCursor
-        case (nil, "8"):
+        case (nil, "8"): // Restore the cursor
             restore(savedCursor)
-        case (nil, "D"):
+        case (nil, "D"): // Move down and scroll if necessary
             lineFeed()
-        case (nil, "E"):
+        case (nil, "E"): // Next line
             cursor.column = 0
             lineFeed()
-        case (nil, "M"):
+        case (nil, "M"): // Move up and scroll if necessary
             isWrapPending = false
             if cursor.row == scrollTop {
                 scrollDown(from: scrollTop, by: 1)
             } else {
                 cursor.row = max(cursor.row - 1, 0)
             }
-        case (nil, "c"):
+        case (nil, "c"): // Reset
             reset()
         default:
             break
@@ -219,15 +214,15 @@ nonisolated extension TerminalScreen {
         switch (sequence.prefix, sequence.intermediates, sequence.final) {
         case (nil, "", _):
             performStandard(sequence)
-        case (nil, "!", "p"):
+        case (nil, "!", "p"): // Soft reset
             softReset()
-        case ("?", "", "h"), ("?", "", "l"):
+        case ("?", "", "h"), ("?", "", "l"): // Turn private modes on or off
             for value in sequence.values {
                 setPrivateMode(value.first ?? 0, isOn: sequence.final == "h")
             }
-        case ("?", "", "J"), ("?", "", "K"):
+        case ("?", "", "J"), ("?", "", "K"): // Erase, except for protected cells, which are not supported
             performStandard(sequence)
-        case (">", "", "c"):
+        case (">", "", "c"): // Which terminal is this?
             // Terminal answers the same, and programs then use only what both can do.
             answer("\u{1B}[>1;95;0c")
         default:
@@ -235,11 +230,12 @@ nonisolated extension TerminalScreen {
         }
     }
 
+    /// Sequences that every terminal knows. A missing count means 1, and rows and columns start at 1.
     private mutating func performStandard(_ sequence: TerminalParser.ControlSequence) {
         let count = max(sequence.value(0), 1)
 
         switch sequence.final {
-        case "@": shiftCells(by: count)
+        // Moving the cursor
         case "A": moveVertically(by: -count)
         case "B", "e": moveVertically(by: count)
         case "C", "a": moveTo(column: cursor.column + count)
@@ -251,48 +247,47 @@ nonisolated extension TerminalScreen {
             moveVertically(by: -count)
             moveTo(column: 0)
         case "G", "`": moveTo(column: count - 1)
-        case "H", "f": moveTo(row: count - 1, column: max(sequence.value(1), 1) - 1)
-        case "I": for _ in 0..<min(count, size.columns) { performControl(0x09) }
-        case "J": eraseDisplay(sequence.value(0))
-        case "K": eraseLine(sequence.value(0))
-        case "L", "M":
-            guard (scrollTop...scrollBottom).contains(cursor.row) else { return }
-            if sequence.final == "L" {
-                scrollDown(from: cursor.row, by: count)
-            } else {
-                scrollUp(from: cursor.row, by: count)
-            }
-            moveTo(column: 0)
-        case "P": shiftCells(by: -count)
-        case "S": scrollUp(from: scrollTop, by: count, savesLines: true)
-        case "T": scrollDown(from: scrollTop, by: count)
-        case "X": erase(row: cursor.row, from: cursor.column, to: cursor.column + count)
-        case "Z": moveTo(column: max((cursor.column - 1) / 8 - (count - 1), 0) * 8)
-        case "b":
-            let character = lastCharacter
-            for _ in 0..<min(count, size.columns * size.rows) {
-                put(character, width: Self.width(of: character.unicodeScalars.first ?? " "))
-            }
-        case "c": answer("\u{1B}[?1;2c")
         case "d": moveTo(row: count - 1, column: cursor.column)
-        case "h", "l":
-            if sequence.values.contains([4]) { insertsCharacters = sequence.final == "h" }
-        case "m": setStyle(sequence.values)
-        case "n":
-            if sequence.value(0) == 5 { answer("\u{1B}[0n") }
-            if sequence.value(0) == 6 {
-                let row = usesOriginMode ? cursor.row - scrollTop : cursor.row
-                answer("\u{1B}[\(row + 1);\(cursor.column + 1)R")
-            }
-        case "r":
-            let bottom = sequence.value(1) == 0 ? size.rows : min(sequence.value(1), size.rows)
-            guard count < bottom else { return }
-            scrollTop = count - 1
-            scrollBottom = bottom - 1
-            moveTo(row: 0, column: 0)
+        case "H", "f": moveTo(row: count - 1, column: max(sequence.value(1), 1) - 1)
+        case "I": for _ in 0..<min(count, size.columns) { moveToNextTabStop() }
+        case "Z": moveTo(column: max((cursor.column - 1) / Self.tabWidth - (count - 1), 0) * Self.tabWidth)
         case "s": savedCursor = currentCursor
         case "u": restore(savedCursor)
+
+        // Changing cells
+        case "@": shiftCells(by: count)
+        case "P": shiftCells(by: -count)
+        case "X": erase(row: cursor.row, from: cursor.column, to: cursor.column + count)
+        case "J": eraseDisplay(sequence.value(0))
+        case "K": eraseLine(sequence.value(0))
+        case "b": repeatLastCharacter(count: count)
+
+        // Inserting, deleting, and scrolling lines
+        case "L": shiftLines(by: count)
+        case "M": shiftLines(by: -count)
+        case "S": scrollUp(from: scrollTop, by: count, savesLines: true)
+        case "T": scrollDown(from: scrollTop, by: count)
+        case "r": setScrollingRegion(top: count, bottom: sequence.value(1))
+
+        // Modes, styles, and questions
+        case "h", "l":
+            if sequence.values.contains([4]) { insertsCharacters = sequence.final == "h" }
+        case "m": style.apply(sequence.values)
+        case "c": answer("\u{1B}[?1;2c")
+        case "n": reportStatus(sequence.value(0))
         default: break
+        }
+    }
+
+    private mutating func reportStatus(_ question: Int) {
+        switch question {
+        case 5: // Is the terminal all right?
+            answer("\u{1B}[0n")
+        case 6: // Where is the cursor?
+            let row = usesOriginMode ? cursor.row - scrollTop : cursor.row
+            answer("\u{1B}[\(row + 1);\(cursor.column + 1)R")
+        default:
+            break
         }
     }
 
@@ -301,17 +296,20 @@ nonisolated extension TerminalScreen {
     }
 }
 
-// MARK: - Modes and styles
+// MARK: - Modes
 
 nonisolated extension TerminalScreen {
+    /// Private modes are those that xterm and the terminals before it added to the standard.
     private mutating func setPrivateMode(_ mode: Int, isOn: Bool) {
         switch mode {
         case 1: usesApplicationCursorKeys = isOn
+        // Rows count from the top of the scrolling region.
         case 6:
             usesOriginMode = isOn
             moveTo(row: 0, column: 0)
         case 7: wrapsLines = isOn
         case 25: isCursorVisible = isOn
+        // Three generations of the same mode. Here, each of them clears the screen and saves the cursor.
         case 47, 1047, 1049: setAlternate(isOn)
         case 1048:
             if isOn { savedCursor = currentCursor } else { restore(savedCursor) }
@@ -364,62 +362,6 @@ nonisolated extension TerminalScreen {
         usesLineDrawing = saved.usesLineDrawing
         isWrapPending = false
     }
-
-    private mutating func setStyle(_ values: [[Int]]) {
-        var index = 0
-        while index < values.count {
-            let parts = values[index]
-            let code = parts.first ?? 0
-            index += 1
-            switch code {
-            case 0: style = Style()
-            case 1: style.isBold = true
-            case 2: style.isFaint = true
-            case 3: style.isItalic = true
-            case 4: style.isUnderlined = parts.count < 2 || parts[1] != 0
-            case 7: style.isInverse = true
-            case 8: style.isHidden = true
-            case 9: style.isStruckThrough = true
-            case 21: style.isUnderlined = true
-            case 22:
-                style.isBold = false
-                style.isFaint = false
-            case 23: style.isItalic = false
-            case 24: style.isUnderlined = false
-            case 27: style.isInverse = false
-            case 28: style.isHidden = false
-            case 29: style.isStruckThrough = false
-            case 30...37: style.foreground = .indexed(UInt8(code - 30))
-            case 39: style.foreground = nil
-            case 40...47: style.background = .indexed(UInt8(code - 40))
-            case 49: style.background = nil
-            case 90...97: style.foreground = .indexed(UInt8(code - 90 + 8))
-            case 100...107: style.background = .indexed(UInt8(code - 100 + 8))
-            case 38, 48, 58:
-                let color: Color?
-                if parts.count > 1 {
-                    color = Self.color(from: Array(parts.dropFirst()))
-                } else {
-                    let rest = values[index...].map { $0.first ?? 0 }
-                    let length = rest.first == 5 ? 2 : rest.first == 2 ? 4 : 1
-                    color = Self.color(from: Array(rest.prefix(length)))
-                    index = min(index + length, values.count)
-                }
-                if code == 38 { style.foreground = color }
-                if code == 48 { style.background = color }
-            default: break
-            }
-        }
-    }
-
-    /// `5;n` or `2;r;g;b`, which may have a color space before the red part when colons separate it.
-    private static func color(from parts: [Int]) -> Color? {
-        if parts.first == 5, parts.count >= 2 {
-            return .indexed(UInt8(clamping: parts[1]))
-        }
-        guard parts.first == 2, parts.count >= 4 else { return nil }
-        return .rgb(parts.suffix(3).reduce(0) { $0 << 8 | UInt32(UInt8(clamping: $1)) })
-    }
 }
 
 // MARK: - Drawing
@@ -464,6 +406,14 @@ nonisolated extension TerminalScreen {
         }
     }
 
+    private mutating func repeatLastCharacter(count: Int) {
+        let character = lastCharacter
+        let width = TerminalCharacters.width(of: character.unicodeScalars.first ?? " ")
+        for _ in 0..<min(count, size.columns * size.rows) {
+            put(character, width: width)
+        }
+    }
+
     /// Adds an accent or similar to the character before the cursor.
     private mutating func combine(_ scalar: Unicode.Scalar) {
         var column = isWrapPending ? cursor.column : cursor.column - 1
@@ -482,6 +432,7 @@ nonisolated extension TerminalScreen {
         rows[row][column].isCovered = false
     }
 
+    /// Moves to the next line, and scrolls when the cursor is at the end of the scrolling region.
     private mutating func lineFeed() {
         isWrapPending = false
         if cursor.row == scrollBottom {
@@ -516,6 +467,26 @@ nonisolated extension TerminalScreen {
             rows.remove(at: scrollBottom)
             rows.insert(blankRow, at: top)
         }
+    }
+
+    /// Inserts blank lines at the cursor, or deletes lines when `count` is negative.
+    private mutating func shiftLines(by count: Int) {
+        guard (scrollTop...scrollBottom).contains(cursor.row) else { return }
+        if count > 0 {
+            scrollDown(from: cursor.row, by: count)
+        } else {
+            scrollUp(from: cursor.row, by: -count)
+        }
+        moveTo(column: 0)
+    }
+
+    /// Only the lines between these two scroll. They start at 1, and 0 stands for the last one.
+    private mutating func setScrollingRegion(top: Int, bottom: Int) {
+        let bottom = bottom == 0 ? size.rows : min(bottom, size.rows)
+        guard top < bottom else { return }
+        scrollTop = top - 1
+        scrollBottom = bottom - 1
+        moveTo(row: 0, column: 0)
     }
 
     private mutating func moveTo(row: Int? = nil, column: Int) {
@@ -553,21 +524,22 @@ nonisolated extension TerminalScreen {
 
     private mutating func eraseDisplay(_ mode: Int) {
         switch mode {
-        case 0:
+        case 0: // From the cursor on
             eraseLine(0)
-            for row in cursor.row + 1..<max(size.rows, cursor.row + 1) { rows[row] = blankRow }
-        case 1:
+            for row in cursor.row + 1..<size.rows { rows[row] = blankRow }
+        case 1: // Up to the cursor
             for row in 0..<cursor.row { rows[row] = blankRow }
             eraseLine(1)
-        case 2:
+        case 2: // Everything
             rows = Array(repeating: blankRow, count: size.rows)
-        case 3:
+        case 3: // What has scrolled off the screen
             clearScrollback()
         default:
             break
         }
     }
 
+    /// The modes are the same as for the display.
     private mutating func eraseLine(_ mode: Int) {
         switch mode {
         case 0: erase(row: cursor.row, from: cursor.column, to: size.columns)
@@ -585,32 +557,6 @@ nonisolated extension TerminalScreen {
         uncover(row: row, column: end)
         for column in start..<end {
             rows[row][column] = blank
-        }
-    }
-}
-
-// MARK: - Characters
-
-nonisolated extension TerminalScreen {
-    /// The line drawing characters of the VT100, which programs draw borders with.
-    private static let lineDrawing: [Unicode.Scalar: Character] = Dictionary(
-        uniqueKeysWithValues: zip("`afgjklmnopqrstuvwxyz{|}~".unicodeScalars, "◆▒°±┘┐┌└┼⎺⎻─⎼⎽├┤┴┬│≤≥π≠£·")
-    )
-
-    /// The number of cells a character takes: 0 when it changes the one before it, and 2 for East Asian ones and emoji.
-    static func width(of scalar: Unicode.Scalar) -> Int {
-        let value = scalar.value
-        if value < 0x300 { return 1 }
-        switch scalar.properties.generalCategory {
-        case .nonspacingMark, .enclosingMark, .format: return 0
-        default: break
-        }
-        switch value {
-        case 0x1100...0x115F, 0x2E80...0x303E, 0x3041...0xA4CF, 0xA960...0xA97F, 0xAC00...0xD7A3, 0xF900...0xFAFF,
-             0xFE30...0xFE6F, 0xFF00...0xFF60, 0xFFE0...0xFFE6, 0x20000...0x3FFFD:
-            return 2
-        default:
-            return scalar.properties.isEmojiPresentation ? 2 : 1
         }
     }
 }

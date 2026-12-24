@@ -45,7 +45,7 @@ enum LauncherTarget: Hashable {
     case terminal
     case savedCommand(String)
     /// Opens the page that saves a command, and `saveCommand` saves it.
-    case newCommand
+    case newSavedCommand
     case saveCommand(String)
     case copy(String)
     case reloadExchangeRates
@@ -59,7 +59,7 @@ enum LauncherResultID {
     static let extensions = "command:extensions"
     static let clipboardHistory = "command:clipboard-history"
     static let terminal = "command:terminal"
-    static let newCommand = "command:new-command"
+    static let newSavedCommand = "command:new-command"
     static let saveCommand = "command:save-command"
     static let applications = "command:applications"
     static let calculation = "command:calculation"

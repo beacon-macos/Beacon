@@ -9,7 +9,7 @@ enum LauncherPage {
     case clipboardHistory
     case terminal(TerminalSession)
     /// The search field has the command to save.
-    case newCommand
+    case newSavedCommand
 }
 
 extension LauncherPage {
@@ -55,7 +55,7 @@ extension LauncherPage {
                 accessibilityLabel: "Terminal in \(session.directoryPath). Back to all results",
                 accessibilityIdentifier: "terminalChip"
             )
-        case .newCommand:
+        case .newSavedCommand:
             Chip(
                 title: "Save Command",
                 symbolName: "terminal.fill",
@@ -72,7 +72,7 @@ extension LauncherPage {
         case .extensions: "Search extensions"
         case .clipboardHistory: "Search clipboard history"
         case .terminal: ""
-        case .newCommand: "Command to save, such as git pull"
+        case .newSavedCommand: "Command to save, such as git pull"
         }
     }
 }

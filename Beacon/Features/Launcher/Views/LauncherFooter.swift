@@ -43,7 +43,7 @@ struct LauncherFooter: View {
                     KeyHint("⌘", "⌫", action: "uninstall", scheme: scheme)
                 }
             }
-        case .newCommand:
+        case .newSavedCommand:
             if !model.results.isEmpty {
                 KeyHint("↩", action: returnAction, scheme: scheme)
             }

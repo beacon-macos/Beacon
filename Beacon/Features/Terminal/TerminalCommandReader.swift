@@ -18,12 +18,6 @@ nonisolated struct TerminalCommandReader {
         case unknown
     }
 
-    private static let interrupt: Character = "\u{3}"
-    private static let endOfInput: Character = "\u{4}"
-    private static let clearScreen: Character = "\u{C}"
-    private static let clearLine: Character = "\u{15}"
-    private static let delete: Character = "\u{7F}"
-
     private var state = State.starting(typed: "")
     private var lastCommand = ""
 
@@ -42,16 +36,18 @@ nonisolated struct TerminalCommandReader {
         switch state {
         case .starting(let typed):
             if typed == "", Self.hasPrompt(screen) {
-                begin(with: input, on: screen)
+                beginCommand(with: input, on: screen)
             } else {
-                type(input, after: typed)
+                rememberTyping(input, after: typed)
             }
         case .prompt:
-            begin(with: input, on: screen)
+            beginCommand(with: input, on: screen)
         case .typing(let start), .submitted(let start, _):
-            proceed(with: input, from: start, on: screen)
+            continueCommand(with: input, from: start, on: screen)
         case .unknown:
-            if input.contains("\r") || input.contains(Self.interrupt) { state = .prompt }
+            if input.contains(where: { [ControlCharacter.returnKey, ControlCharacter.interrupt].contains($0) }) {
+                state = .prompt
+            }
         }
     }
 
@@ -60,23 +56,25 @@ nonisolated struct TerminalCommandReader {
         guard case .submitted(let start, let text) = state else { return }
         let redrawnText = screen.isAlternate ? "" : Self.text(from: start, on: screen)
         // The cursor leaves the line of the command, unless the command cleared the screen.
-        guard screen.firstRowNumber + screen.cursor.row != start.row || redrawnText.isEmpty else { return }
+        guard screen.cursorLinePosition.row != start.row || redrawnText.isEmpty else { return }
+        // Something else may be in its place already, such as the screen of vim.
         let isSameCommand = text.hasPrefix(redrawnText) || redrawnText.hasPrefix(text)
         let command = isSameCommand && !redrawnText.isEmpty ? redrawnText : text
         if !command.isEmpty { lastCommand = command }
         state = .prompt
     }
 
-    private mutating func type(_ input: String, after typed: String?) {
+    /// Follows the keys themselves, because the screen does not show the command yet.
+    private mutating func rememberTyping(_ input: String, after typed: String?) {
         var typed = typed
         for character in input {
             switch character {
-            case "\r":
+            case ControlCharacter.returnKey:
                 if let typed, !typed.isEmpty { lastCommand = typed }
                 state = .prompt
                 return
-            case Self.delete: typed = typed.map { String($0.dropLast()) }
-            case Self.clearLine, Self.interrupt: typed = ""
+            case ControlCharacter.delete: typed = typed.map { String($0.dropLast()) }
+            case ControlCharacter.clearLine, ControlCharacter.interrupt: typed = ""
             case _ where character.unicodeScalars.contains { $0.value < 0x20 }: typed = nil
             default: typed?.append(character)
             }
@@ -84,25 +82,28 @@ nonisolated struct TerminalCommandReader {
         state = .starting(typed: typed)
     }
 
-    private mutating func begin(with input: String, on screen: TerminalScreen) {
+    private mutating func beginCommand(with input: String, on screen: TerminalScreen) {
         // These leave an empty command line behind.
-        if ["\r", Self.interrupt, Self.endOfInput, Self.clearScreen].contains(input) { return }
+        let keysForEmptyLine = [
+            ControlCharacter.returnKey, ControlCharacter.interrupt, ControlCharacter.endOfInput,
+            ControlCharacter.clearScreen
+        ]
+        if keysForEmptyLine.map(String.init).contains(input) { return }
         guard Self.hasPrompt(screen) else {
-            state = input.contains("\r") ? .prompt : .unknown
+            state = input.contains(ControlCharacter.returnKey) ? .prompt : .unknown
             return
         }
-        let start = TerminalScreen.Position(
-            row: screen.firstRowNumber + screen.cursor.row, column: screen.cursor.column
-        )
-        proceed(with: input, from: start, on: screen)
+        continueCommand(with: input, from: screen.cursorLinePosition, on: screen)
     }
 
-    private mutating func proceed(with input: String, from start: TerminalScreen.Position, on screen: TerminalScreen) {
-        if input.contains("\r") {
+    private mutating func continueCommand(
+        with input: String, from start: TerminalScreen.Position, on screen: TerminalScreen
+    ) {
+        if input.contains(ControlCharacter.returnKey) {
             state = .submitted(from: start, text: Self.text(from: start, on: screen))
-        } else if input.contains(Self.interrupt) {
+        } else if input.contains(ControlCharacter.interrupt) {
             state = .prompt
-        } else if input.contains(Self.clearScreen) {
+        } else if input.contains(ControlCharacter.clearScreen) {
             state = .unknown
         } else {
             state = .typing(from: start)
@@ -114,13 +115,14 @@ nonisolated struct TerminalCommandReader {
         !screen.isAlternate && screen.rows[screen.cursor.row][..<screen.cursor.column].contains { $0.character != " " }
     }
 
-    /// The line from a position on, with the lines it goes on in and without a prompt at the right edge.
+    /// The command that starts at a position, with the lines it goes on in.
     private static func text(from start: TerminalScreen.Position, on screen: TerminalScreen) -> String {
         var end = TerminalScreen.Position(row: start.row, column: screen.size.columns)
         while screen.cells(ofLine: end.row).last?.isWrapped == true { end.row += 1 }
         var text = screen.text(from: start, to: end)
-        let reachesEdge = screen.cells(ofLine: end.row).suffix(2).contains { $0.character != " " }
-        if reachesEdge, end.row == start.row, let gap = text.range(of: "   ", options: .backwards) {
+        // Some shells show a second prompt at the right edge, with a wide gap in front of it.
+        let hasRightPrompt = screen.cells(ofLine: end.row).suffix(2).contains { $0.character != " " }
+        if hasRightPrompt, end.row == start.row, let gap = text.range(of: "   ", options: .backwards) {
             text = String(text[..<gap.lowerBound])
         }
         return text.trimmingCharacters(in: .whitespacesAndNewlines)

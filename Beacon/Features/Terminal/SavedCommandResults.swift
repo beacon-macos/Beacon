@@ -2,13 +2,13 @@ import Foundation
 
 extension LauncherResult {
     /// Opens the page that saves a command.
-    static let newCommand = LauncherResult(
-        id: LauncherResultID.newCommand,
+    static let newSavedCommand = LauncherResult(
+        id: LauncherResultID.newSavedCommand,
         title: "Save Terminal Command",
         subtitle: "Keep a command here to run it again",
         symbolName: "plus.square.fill",
         tint: .green,
-        target: .newCommand
+        target: .newSavedCommand
     )
 
     static func savedCommand(_ command: String) -> LauncherResult {

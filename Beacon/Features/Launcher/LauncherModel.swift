@@ -204,7 +204,7 @@ extension LauncherModel {
         case .extensions: SearchMatcher.filtered(extensionListings, by: normalizedQuery)
         case .clipboardHistory: clipboardHistory.entries(matching: query).map(clipboardResults.result)
         case .terminal: [.terminal]
-        case .newCommand: SavedCommandResults.saving(query)
+        case .newSavedCommand: SavedCommandResults.saving(query)
         }
         selectedIndex = min(selectedIndex, max(results.count - 1, 0))
 
@@ -390,7 +390,7 @@ extension LauncherModel {
             favorite + SavedCommandResults.options(for: command)
         case .saveCommand:
             []
-        case .settings, .extensions, .clipboardHistory, .newCommand, .copy, .reloadExchangeRates, .checkForUpdates, .update:
+        case .settings, .extensions, .clipboardHistory, .newSavedCommand, .copy, .reloadExchangeRates, .checkForUpdates, .update:
             favorite
         }
     }
@@ -418,8 +418,8 @@ extension LauncherModel {
             terminalSession?.stopProgram()
         case .clearTerminal:
             terminalSession?.clear()
-        case .newCommand(let command):
-            openNewCommand(command)
+        case .newSavedCommand(let command):
+            openNewSavedCommand(command)
         case .deleteSavedCommand(let command):
             deleteSavedCommand(command)
         case .moveToTrash(let url):
@@ -494,8 +494,8 @@ extension LauncherModel {
             openTerminal()
         case .savedCommand(let command):
             runSavedCommand(command)
-        case .newCommand:
-            openNewCommand()
+        case .newSavedCommand:
+            openNewSavedCommand()
         case .saveCommand(let command):
             saveCommand(command)
         case .extensionCommand(let extensionID, let commandID):
@@ -581,8 +581,8 @@ extension LauncherModel {
 
 extension LauncherModel {
     /// Opens the page that saves a command, with the one that the person probably means.
-    private func openNewCommand(_ command: String = "") {
-        show(.newCommand)
+    private func openNewSavedCommand(_ command: String = "") {
+        show(.newSavedCommand)
         query = command
     }
 

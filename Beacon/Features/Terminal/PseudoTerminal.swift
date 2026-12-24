@@ -45,6 +45,7 @@ nonisolated final class PseudoTerminal: Sendable {
         var descriptor: Int32 = -1
         let processIdentifier = forkpty(&descriptor, nil, nil, &windowSize)
         if processIdentifier == 0 {
+            // Everything after the standard input, output, and error belongs to Beacon.
             var inherited: Int32 = 3
             while inherited < descriptorLimit {
                 close(inherited)
@@ -137,6 +138,7 @@ nonisolated final class PseudoTerminal: Sendable {
     }
 
     func send(signal: Int32, toGroup group: pid_t) {
+        // A negative number stands for the whole group.
         kill(-group, signal)
     }
 
