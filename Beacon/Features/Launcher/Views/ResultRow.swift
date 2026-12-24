@@ -1,0 +1,48 @@
+import AppKit
+import SwiftUI
+
+struct ResultRow: View {
+    let result: LauncherResult
+    let isSelected: Bool
+    let isFavorite: Bool
+    let scheme: ColorScheme
+    let onPointerMove: () -> Void
+    let onRun: () -> Void
+
+    var body: some View {
+        Button(action: onRun) {
+            HStack(spacing: 10) {
+                ResultIcon(icon: result.icon, symbolName: result.symbolName, tint: result.tint, scheme: scheme)
+
+                RowText(title: result.title, detail: result.subtitle, scheme: scheme)
+
+                Spacer(minLength: 12)
+
+                if result.isExtensionCommand {
+                    BeaconTag(title: "extension", scheme: scheme)
+                }
+
+                if isFavorite {
+                    Image(systemName: "star.fill")
+                        .font(.system(size: 9))
+                        .foregroundStyle(Color.beaconMuted(scheme))
+                        .accessibilityLabel("Favorite")
+                }
+
+                if isSelected {
+                    Text("↵")
+                        .font(.beacon(12, weight: .semibold))
+                        .foregroundStyle(Color.beaconAccent(scheme))
+                }
+            }
+            .modifier(RowChrome(isSelected: isSelected, scheme: scheme))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .onContinuousHover { phase in
+            if case .active = phase {
+                onPointerMove()
+            }
+        }
+    }
+}

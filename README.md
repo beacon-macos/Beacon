@@ -143,22 +143,20 @@ The UI tests open Beacon and control the keyboard and pointer. To run only the u
 
 ```text
 Beacon/
-├── BeaconApp.swift                 # App lifecycle and menu-bar entry
-├── BeaconStyle.swift               # Shared colors, fonts, and controls
-├── Calculator.swift                # Arithmetic for the calculator result
-├── ClipboardHistory.swift          # Clipboard history recording and storage
-├── ContentView.swift               # Launcher interface
-├── CurrencyConversion.swift        # Currency conversion queries and currency names
-├── ExchangeRates.swift             # Exchange rate downloads and cache
-├── Extension.swift                 # Extension manifest, catalog, and item models
-├── ExtensionManager.swift          # Extension installation and updates
-├── ExtensionRuntime.swift          # JavaScriptCore runtime for extension commands
-├── KeyboardShortcut.swift          # Shortcut representation and registration
-├── LauncherModel.swift             # Indexing, matching, and launch behavior
-├── LauncherPanelController.swift   # Floating launcher panel
-├── SettingsView.swift              # Settings interface and shortcut recorder
-├── SettingsWindowController.swift  # Borderless settings window
-└── Updater.swift                   # Update checks, installation, and relaunching
+├── App/                # Entry point, app lifecycle, and creation of services
+├── Features/
+│   ├── Launcher/       # Launcher state, search, favorites, panel, and views
+│   ├── Applications/   # Finding installed applications
+│   ├── Calculator/     # Arithmetic, currency conversion, and exchange rates
+│   ├── Clipboard/      # Clipboard history
+│   ├── Extensions/     # Extension installation and JavaScript runtime
+│   ├── Shortcuts/      # Global shortcut and its recorder
+│   ├── Appearance/     # Light and dark themes
+│   ├── Updates/        # Update checks and installation
+│   └── Settings/       # Settings window
+└── Shared/             # Colors, fonts, controls, and system access
 ```
+
+Each feature folder holds its logic together with its launcher results and settings. See [AGENTS.md](AGENTS.md) for how the parts work together.
 
 Beacon indexes application metadata and keeps clipboard history locally. A web-search result opens Google in your default browser only when you choose it. Beacon contacts GitHub only to check for and download Beacon updates and to show and install extensions on the Extensions page, and downloads exchange rates only when you type a currency conversion and the saved rates are over six hours old.

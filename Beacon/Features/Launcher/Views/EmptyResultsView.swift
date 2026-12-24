@@ -1,0 +1,100 @@
+import SwiftUI
+
+/// Explains why there is nothing to show and offers a way out when there is one.
+struct EmptyResultsView: View {
+    let model: LauncherModel
+    let scheme: ColorScheme
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: symbolName)
+                .font(.system(size: 18))
+                .foregroundStyle(Color.beaconMuted(scheme))
+                .symbolEffect(.rotate, isActive: isLoading)
+            Text(title)
+                .font(.beacon(13))
+                .foregroundStyle(Color.beaconInk(scheme))
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 40)
+            help
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder
+    private var help: some View {
+        switch model.page {
+        case .home:
+            if model.query.isEmpty && !isLoading {
+                Text("Search for an app or command, then press ⌘K")
+                    .font(.beacon(11.5))
+                    .foregroundStyle(Color.beaconMuted(scheme))
+            }
+        case .extensions:
+            if model.query.isEmpty, model.extensions.catalogState.errorMessage != nil {
+                Button("Try Again", action: model.refreshExtensionCatalog)
+                    .buttonStyle(BeaconButtonStyle(scheme: scheme))
+            }
+        case .clipboardHistory:
+            if !model.clipboardHistory.isEnabled {
+                Button("Turn On Clipboard History") {
+                    model.clipboardHistory.isEnabled = true
+                }
+                .buttonStyle(BeaconButtonStyle(scheme: scheme))
+                .accessibilityIdentifier("turnOnClipboardHistoryButton")
+            }
+        case .extensionCommand:
+            EmptyView()
+        }
+    }
+
+    private var isLoading: Bool {
+        switch model.page {
+        case .home: model.applications.isIndexing
+        case .extensionCommand(let session): session.isLoading
+        case .extensions: [.idle, .loading].contains(model.extensions.catalogState)
+        // The clipboard page is empty for its own reasons, but the symbol still shows that apps are being indexed.
+        case .clipboardHistory: model.applications.isIndexing
+        }
+    }
+
+    private var symbolName: String {
+        if isLoading { return "arrow.trianglehead.2.clockwise.rotate.90" }
+        if model.commandSession?.errorMessage != nil { return "exclamationmark.triangle" }
+        if !model.query.isEmpty { return "text.magnifyingglass" }
+        return switch model.page {
+        case .home: "star"
+        case .extensionCommand: "tray"
+        case .extensions:
+            model.extensions.catalogState.errorMessage == nil ? "puzzlepiece.extension" : "exclamationmark.triangle"
+        case .clipboardHistory: "doc.on.clipboard"
+        }
+    }
+
+    private var title: String {
+        switch model.page {
+        case .home:
+            isLoading ? "Indexing applications" : noResults(orWhenQueryIsEmpty: "No favorites yet")
+        case .extensionCommand(let session):
+            if session.isLoading {
+                "Loading \(session.extensionName)"
+            } else {
+                session.errorMessage ?? noResults(orWhenQueryIsEmpty: "Nothing to show")
+            }
+        case .extensions:
+            isLoading ? "Loading extensions" : noResults(orWhenQueryIsEmpty: emptyCatalogTitle)
+        case .clipboardHistory:
+            model.clipboardHistory.isEnabled
+                ? noResults(orWhenQueryIsEmpty: "Text you copy appears here")
+                : "Clipboard history is off"
+        }
+    }
+
+    private var emptyCatalogTitle: String {
+        model.extensions.catalogState.errorMessage ?? "No extensions are available yet"
+    }
+
+    private func noResults(orWhenQueryIsEmpty emptyQueryTitle: String) -> String {
+        model.query.isEmpty ? emptyQueryTitle : "No results for “\(model.query)”"
+    }
+}
