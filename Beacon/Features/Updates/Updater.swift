@@ -14,7 +14,7 @@ final class Updater {
         case failed(String)
     }
 
-    nonisolated static let repositoryName = "beacon-macos/Beacon"
+    nonisolated static let repositoryName = "dhkey/Beacon"
     nonisolated static let latestReleaseURL = URL(string: "https://api.github.com/repos/\(repositoryName)/releases/latest")!
     /// Tells the relaunched application to start without showing the launcher.
     nonisolated static let backgroundRelaunchArgument = "--updated-in-background"

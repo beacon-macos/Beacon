@@ -25,7 +25,7 @@ The code is organized in vertical slices: everything a feature needs, from its l
 - `Beacon/Features/Applications/`: finding and indexing installed applications
 - `Beacon/Features/Calculator/`: arithmetic, currency conversion, and exchange rates
 - `Beacon/Features/Clipboard/`: recording, skipping private items, and saving the clipboard history
-- `Beacon/Features/Extensions/`: extension manifests, installing from `beacon-macos/extensions`, and the JavaScriptCore runtime with its host API
+- `Beacon/Features/Extensions/`: extension manifests, installing from `dhkey/extensions`, and the JavaScriptCore runtime with its host API
 - `Beacon/Features/Shortcuts/`: the global shortcut, its registration, and its recorder
 - `Beacon/Features/Appearance/`: the theme and its picker
 - `Beacon/Features/Updates/`: checking GitHub Releases, verifying and installing updates, and relaunching
@@ -50,7 +50,7 @@ How the parts work together:
 - Follow the style of the surrounding Swift code; keep to the architecture above, and do not add a package or dependency unless the task requires it.
 - Keep UI-bound mutable state and AppKit interactions on `@MainActor`.
 - Keep slow filesystem discovery and extension scripts away from the main actor.
-- Keep the extension host API in `ExtensionRuntime.swift` small and read-only; document any change to it in the `beacon-macos/extensions` CONTRIBUTING guide.
+- Keep the extension host API in `ExtensionRuntime.swift` small and read-only; document any change to it in the `dhkey/extensions` CONTRIBUTING guide.
 - Preserve keyboard-first behavior: arrow-key navigation, Return to launch, Escape to dismiss, and the configurable global shortcut.
 - Preserve accessibility labels and identifiers when changing interactive UI.
 - Add or update tests for search normalization, ranking, selection, persistence, and other testable behavior changes.
