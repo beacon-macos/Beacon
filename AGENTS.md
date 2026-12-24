@@ -34,7 +34,7 @@ The code is organized in vertical slices: everything a feature needs, from its l
 - `BeaconTests/`: unit tests using Swift Testing, in the same folders as the features; `Support/` has shared helpers
 - `BeaconUITests/`: UI test target
 - `.github/workflows/build-and-release.yml`: CI tests, builds, the Release Please pull request, and signing and publishing the release when that pull request is merged
-- `scripts/`: `publish-release.sh` signs and publishes a draft by hand when CI could not, with the backup key that `update-key.swift` creates and signs with; only the maintainer runs them
+- `scripts/`: `update-key.swift` creates the backup update signing key and signs with it when CI cannot sign a release; only the maintainer runs it
 - `release-please-config.json`, `.release-please-manifest.json`: Release Please settings and the last released version; Release Please updates the manifest and `CHANGELOG.md`
 
 How the parts work together:

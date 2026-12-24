@@ -237,13 +237,32 @@ Release Please reads the Conventional Commits messages merged since the latest r
 2. Merge it when you want to publish the release.
 3. Follow the run in [GitHub Actions](https://github.com/dhkey/Beacon/actions). It creates the tag and a draft release, builds the app with the matching version, signs the ZIP, uploads the packages, and publishes the release. If a job fails, the release stays a draft; rerun the failed jobs.
 
-If the workflow cannot sign the release, sign and publish the draft with the backup key from an up-to-date checkout, with the [GitHub CLI](https://cli.github.com) signed in:
+If the workflow's signing key is lost or stolen, sign and publish the draft with the backup key from an up-to-date checkout, with the [GitHub CLI](https://cli.github.com) signed in:
 
-```sh
-scripts/publish-release.sh vX.Y.Z
-```
+1. Copy the ID of the run whose **Sign and publish the release** job failed from its address, and download the packages that it built:
 
-The script needs a successful **Build Beacon** job and asks before it publishes. When macOS asks for permission to use the key, choose **Allow** and not **Always Allow**, which would let any Swift script read the key.
+   ```sh
+   gh run download <run-id> --name Beacon-build --dir dist
+   ```
+
+2. Sign the ZIP. When macOS asks for permission to use the key, choose **Allow** and not **Always Allow**, which would let any Swift script read the key.
+
+   ```sh
+   scripts/update-key.swift sign dist/Beacon-vX.Y.Z.zip
+   ```
+
+3. Check that the build trusts the public key that the script printed. If this prints `0`, do not publish the release: its users could not install later updates signed with that key.
+
+   ```sh
+   unzip -p dist/Beacon-vX.Y.Z.zip Beacon.app/Contents/MacOS/Beacon | grep -acF "<public-key>"
+   ```
+
+4. Upload the packages with the signature, and publish the draft:
+
+   ```sh
+   gh release upload vX.Y.Z dist/Beacon-vX.Y.Z.* --clobber
+   gh release edit vX.Y.Z --title "Beacon vX.Y.Z" --draft=false --latest
+   ```
 
 Never publish a draft on the GitHub website: without a signature, Beacon refuses to install it. Do not create release tags by hand.
 

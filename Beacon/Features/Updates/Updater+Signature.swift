@@ -8,7 +8,7 @@ extension Updater {
     nonisolated static let signingPublicKeys: [String] = [
         // Signs releases in GitHub Actions, as the `UPDATE_SIGNING_KEY` secret.
         "BHeWSrn9TMPFv0mFDulL4HYu+hxmWhefW325sEPZ8bo=",
-        // The backup in the maintainer's keychain, for `scripts/publish-release.sh`.
+        // The backup in the maintainer's keychain, for `scripts/update-key.swift`.
         "OSk5Rqqzcarv9/16NEDJAQnjFrICv7onX9Dvs5pvWxM="
     ]
 
