@@ -7,7 +7,7 @@ struct UpdaterTests {
 
     private static let bundleIdentifier = "com.dhkey.Beacon"
 
-    /// A throwaway key; the real one never leaves the maintainer's keychain.
+    /// A throwaway key; tests never use the real ones.
     private static let signingKey = Curve25519.Signing.PrivateKey()
     private static let signingPublicKeys = [publicKey(of: signingKey)]
 

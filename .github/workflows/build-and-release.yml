@@ -54,8 +54,8 @@ jobs:
 
     steps:
       # After a release pull request is merged, creates its tag and a draft release.
-      # The maintainer signs and publishes the draft with scripts/publish-release.sh,
-      # so Beacon's updater never finds a release without packages or a signature.
+      # The publish-release job publishes the draft once it has its packages and signature,
+      # so Beacon's updater never finds a release without them.
       - name: Create tag and draft release
         id: release
         if: github.event_name == 'push'
@@ -175,13 +175,15 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  upload-packages:
-    name: Upload packages to the draft release
+  publish-release:
+    name: Sign and publish the release
     if: needs.prepare-release.outputs.release == 'true'
     needs: [prepare-release, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      TAG: ${{ needs.prepare-release.outputs.tag }}
 
     steps:
       - name: Download release files
@@ -190,12 +192,11 @@ jobs:
           name: Beacon-build
           path: dist
 
-      # The release stays a draft: the key that signs updates is only on the maintainer's Mac.
-      - name: Upload packages
+      # The packages go first, so scripts/publish-release.sh can finish the draft if signing fails.
+      - name: Upload packages to the draft
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.prepare-release.outputs.tag }}
         run: |
           set -euo pipefail
           # Replacing the packages of a published release would break its signature.
@@ -209,4 +210,38 @@ jobs:
             dist/*.zip \
             --clobber
           gh release edit "${TAG}" --title "Beacon ${TAG}"
-          echo "Sign and publish it with: scripts/publish-release.sh ${TAG}" >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Sign the update archive
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${UPDATE_SIGNING_KEY}" ]]; then
+            echo "The UPDATE_SIGNING_KEY secret is not set" >&2
+            exit 1
+          fi
+
+          key="${RUNNER_TEMP}/update-signing-key.pem"
+          trap 'rm -f "${key}"' EXIT
+          (umask 077 && printf '%s\n' "${UPDATE_SIGNING_KEY}" > "${key}")
+
+          # Publishing a build that does not trust the key would leave its users without automatic updates.
+          archive="dist/Beacon-${TAG}.zip"
+          public_key="$(openssl pkey -in "${key}" -pubout -outform DER | tail -c 32 | base64)"
+          unzip -p "${archive}" Beacon.app/Contents/MacOS/Beacon > "${RUNNER_TEMP}/Beacon"
+          if ! grep -aqF -- "${public_key}" "${RUNNER_TEMP}/Beacon"; then
+            echo "This build does not list ${public_key} in Updater.signingPublicKeys" >&2
+            exit 1
+          fi
+
+          openssl pkeyutl -sign -rawin -inkey "${key}" -in "${archive}" -out "${RUNNER_TEMP}/signature"
+          base64 -w 0 "${RUNNER_TEMP}/signature" > "${archive}.sig"
+
+      - name: Upload the signature and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release upload "${TAG}" "dist/Beacon-${TAG}.zip.sig" --clobber
+          gh release edit "${TAG}" --draft=false --latest

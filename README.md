@@ -143,7 +143,7 @@ Open **Beacon Settings** from the launcher or the menu-bar item to choose the ap
 
 Beacon checks the [latest GitHub Release](https://github.com/dhkey/Beacon/releases/latest) when it starts and every six hours. When a newer version is out, it appears as the last result in the launcher. Press `Return` on it to download the update, verify it, and relaunch Beacon with the new version. Search for **Check for Updates** to check right away.
 
-Before it unpacks an update, Beacon verifies that the archive was signed with the maintainer's [signing key](#signing-key), which GitHub never holds. Beacon never installs an update whose signature is missing or invalid; it shows the reason in Beacon Settings, and the update result opens the release page instead. The signature covers only updates that Beacon installs itself, not packages that you download by hand.
+Before it unpacks an update, Beacon verifies that the archive was signed with one of the project's [signing keys](#signing-keys). Beacon never installs an update whose signature is missing or invalid; it shows the reason in Beacon Settings, and the update result opens the release page instead. The signature covers only updates that Beacon installs itself, not packages that you download by hand.
 
 Turn on **Install updates automatically** in Beacon Settings to download new versions in the background and relaunch Beacon while you are not using it. Beacon can replace itself only when it can write to its own application folder. Otherwise, such as after installing with the PKG, the update result opens the release page so you can download the new version yourself.
 
@@ -209,7 +209,7 @@ Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for developmen
 <summary><b>How releases work</b></summary>
 <br>
 
-GitHub Actions runs the unit tests on every pull request to `master`, and tests and builds every push to it. [Release Please](https://github.com/googleapis/release-please) collects the changes merged since the last release in a release pull request that updates the version and `CHANGELOG.md`. Merging that pull request creates a draft GitHub Release containing universal DMG, PKG, and ZIP packages, which the maintainer then signs and publishes from their Mac.
+GitHub Actions runs the unit tests on every pull request to `master`, and tests and builds every push to it. [Release Please](https://github.com/googleapis/release-please) collects the changes merged since the last release in a release pull request that updates the version and `CHANGELOG.md`. Merging that pull request publishes a GitHub Release containing universal DMG, PKG, and ZIP packages and the signature of the ZIP.
 
 #### How the version is chosen
 
@@ -226,39 +226,38 @@ Release Please reads the Conventional Commits messages merged since the latest r
 
 1. Review the open pull request titled `chore(release): release X.Y.Z`. It stays up to date as more changes are merged.
 2. Merge it when you want to publish the release.
-3. Follow the run in [GitHub Actions](https://github.com/dhkey/Beacon/actions). It creates the tag and a draft release, builds the app with the matching version, and uploads the packages. If the build fails, rerun the failed jobs.
-4. When the run has finished, sign and publish the release from an up-to-date checkout, with the [GitHub CLI](https://cli.github.com) signed in:
+3. Follow the run in [GitHub Actions](https://github.com/dhkey/Beacon/actions). It creates the tag and a draft release, builds the app with the matching version, signs the ZIP, uploads the packages, and publishes the release. If a job fails, the release stays a draft; rerun the failed jobs.
+
+If the workflow cannot sign the release, sign and publish the draft with the backup key from an up-to-date checkout, with the [GitHub CLI](https://cli.github.com) signed in:
+
+```sh
+scripts/publish-release.sh vX.Y.Z
+```
+
+The script needs a successful **Build Beacon** job and asks before it publishes. When macOS asks for permission to use the key, choose **Allow** and not **Always Allow**, which would let any Swift script read the key.
+
+Never publish a draft on the GitHub website: without a signature, Beacon refuses to install it. Do not create release tags by hand.
+
+#### Signing keys
+
+Beacon installs only updates signed with an Ed25519 key whose public key is in `Updater.signingPublicKeys` ([Updater+Signature.swift](Beacon/Features/Updates/Updater+Signature.swift)). There are two:
+
+- The workflow signs releases with the `UPDATE_SIGNING_KEY` Actions secret. Anyone who can change the workflow on `master` can ship an update, so protect the accounts that can.
+- The backup key is only in the maintainer's login keychain, for when the workflow's key is lost or stolen. `scripts/update-key.swift generate` creates it and prints its public key. To save a copy, open **Beacon Update Signing Key** in Keychain Access, select **Show password**, and keep the value in a password manager. Never add it to GitHub.
+
+To replace the workflow's key:
+
+1. Create a key and print its public key with OpenSSL 3, for example from Homebrew:
 
    ```sh
-   scripts/publish-release.sh vX.Y.Z
+   openssl genpkey -algorithm ed25519 -out update-key.pem
+   openssl pkey -in update-key.pem -pubout -outform DER | tail -c 32 | base64
    ```
 
-   The script checks that the packages in the draft are the ones the workflow built, lists the changes since the last release, and lets you try the app. After you confirm, it signs the ZIP with the key from your keychain, uploads `Beacon-vX.Y.Z.zip.sig`, and publishes the release. When macOS asks for permission to use the key, choose **Allow** and not **Always Allow**, which would let any Swift script read the key.
+2. Add the public key to `Updater.signingPublicKeys`, and publish a release signed with an old key. Beacon trusts the new key once that release is installed.
+3. Store the new key with `gh secret set UPDATE_SIGNING_KEY < update-key.pem`, delete the file, and remove the old public key from the list.
 
-Beacon does not offer a draft as an update. Never publish one on the GitHub website: without a signature, Beacon refuses to install it. The build is kept for 14 days; after that, rerun the **Build Beacon** job before you publish. Do not create release tags by hand.
-
-#### Signing key
-
-Beacon installs only updates signed with an Ed25519 key whose public key is in `Updater.signingPublicKeys` ([Updater+Signature.swift](Beacon/Features/Updates/Updater+Signature.swift)). The private key is only in the maintainer's login keychain. Never add it to GitHub, including Actions secrets.
-
-To set it up once:
-
-1. Create the key. The command saves it in your login keychain and prints only the public key:
-
-   ```sh
-   scripts/update-key.swift generate
-   ```
-
-2. Add the public key to `Updater.signingPublicKeys` and merge that change before the next release.
-3. Back up the private key: in Keychain Access, open **Beacon Update Signing Key**, select **Show password**, and save the value in a password manager. To restore it, choose **File > New Password Item** and enter `Beacon Update Signing Key` as the name, `primary` as the account, and the saved value as the password.
-
-To replace the key:
-
-1. Run `scripts/update-key.swift generate <name>` and add the new public key to the list, next to the old one.
-2. Publish a release signed with the old key. Beacon trusts both keys once it is installed.
-3. Sign later releases with `scripts/publish-release.sh vX.Y.Z <name>`, and remove the old public key from the list.
-
-Versions that do not trust the new key open the release page instead of updating themselves. If the old key is lost or stolen, skip the second step: remove its public key, sign with the new key, and ask people to install that release by hand.
+If the key is stolen, replace the secret and remove its public key right away, and sign that release with the backup key.
 
 #### Choose the version yourself
 
