@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.10.0](https://github.com/dhkey/Beacon/compare/v1.9.0...v1.10.0) (2026-12-24)
+
+
+### Features
+
+* **extensions:** limit what extensions can read and open ([#19](https://github.com/dhkey/Beacon/issues/19)) ([32a473b](https://github.com/dhkey/Beacon/commit/32a473bdf728546137f29117008cd42584ef4fea))
+
+
+### Bug Fixes
+
+* **launcher:** highlight the settings button on hover ([#20](https://github.com/dhkey/Beacon/issues/20)) ([c411257](https://github.com/dhkey/Beacon/commit/c4112579c210820dfc6ce19daace687e1e553620))
+
 ## [1.9.0](https://github.com/dhkey/Beacon/compare/v1.8.0...v1.9.0) (2026-12-24)
 
 
