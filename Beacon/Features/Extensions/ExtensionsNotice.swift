@@ -1,10 +1,8 @@
 import SwiftUI
 
-/// Says where extensions come from and what the selected one may do, and shows errors, above the list on the
-/// Extensions page.
+/// Says where extensions come from and shows errors above the list on the Extensions page.
 struct ExtensionsNotice: View {
     let extensions: ExtensionManager
-    let selectedListing: ExtensionManager.Listing?
     /// The empty list explains a failed catalog itself.
     let showsCatalogError: Bool
     let scheme: ColorScheme
@@ -18,25 +16,11 @@ struct ExtensionsNotice: View {
                     ExtensionManager.repositoryName,
                     destination: URL(string: "https://github.com/\(ExtensionManager.repositoryName)")!
                 )
-                Text("and can use only what they list here.")
+                Text("and can use only what their permissions list.")
             }
             .font(.beacon(10.5))
             .foregroundStyle(Color.beaconMuted(scheme))
             .tint(Color.beaconAccent(scheme))
-
-            if let selectedListing {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(permissionsTitle(for: selectedListing))
-                    ForEach(selectedListing.permissions.summary, id: \.self) { line in
-                        Text("– " + line)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .font(.beacon(10.5))
-                .foregroundStyle(Color.beaconInk(scheme))
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("extensionPermissions")
-            }
 
             if let errorMessage = extensions.errorMessage {
                 BeaconErrorMessage(message: errorMessage, scheme: scheme)
@@ -53,11 +37,5 @@ struct ExtensionsNotice: View {
         .padding(.vertical, 8)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("extensionsNotice")
-    }
-
-    private func permissionsTitle(for listing: ExtensionManager.Listing) -> String {
-        extensions.isUpdateAvailable(for: listing.id)
-            ? "After the update, \(listing.name):"
-            : "\(listing.name):"
     }
 }

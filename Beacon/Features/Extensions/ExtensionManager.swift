@@ -30,6 +30,11 @@ final class ExtensionManager {
         let isInstalled: Bool
         /// What the installed version may do, or what the version in the catalog may do if it can be installed.
         let permissions: ExtensionPermissions
+        /// The permissions that an available update asks for and the installed version does not have.
+        var addedPermissions: Set<String> = []
+
+        /// Whether the person has to see the permissions before this version is installed.
+        var needsApproval: Bool { !isInstalled || !addedPermissions.isEmpty }
     }
 
     /// Extensions are a few kilobytes; anything this large is not one.
@@ -77,6 +82,9 @@ final class ExtensionManager {
     var listings: [Listing] {
         let catalogListings = catalog.map { entry in
             let manifest = installedExtension(withID: entry.id)?.manifest
+            let isUpdateAvailable = isUpdateAvailable(for: entry.id)
+            let installedPermissions = manifest?.permissions ?? ExtensionPermissions()
+            let catalogPermissions = entry.permissions ?? ExtensionPermissions()
             return Listing(
                 id: entry.id,
                 name: manifest?.name ?? entry.name,
@@ -84,9 +92,8 @@ final class ExtensionManager {
                 version: manifest?.version ?? entry.version,
                 icon: manifest?.icon ?? entry.icon,
                 isInstalled: manifest != nil,
-                permissions: (manifest == nil || isUpdateAvailable(for: entry.id)
-                    ? entry.permissions
-                    : manifest?.permissions) ?? ExtensionPermissions()
+                permissions: manifest == nil || isUpdateAvailable ? catalogPermissions : installedPermissions,
+                addedPermissions: isUpdateAvailable ? catalogPermissions.added(to: installedPermissions) : []
             )
         }
         let catalogIDs = Set(catalog.map(\.id))

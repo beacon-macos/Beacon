@@ -10,8 +10,9 @@ struct LauncherKeyCommands: ViewModifier {
             .onKeyPress(.delete, phases: [.down, .repeat], action: delete)
             .onKeyPress(.upArrow, phases: [.down, .repeat]) { move(by: -1, $0) }
             .onKeyPress(.downArrow, phases: [.down, .repeat]) { move(by: 1, $0) }
-            .onKeyPress(.return, action: run)
+            .onKeyPress(.return, phases: [.down, .repeat], action: run)
             .onKeyPress("k", phases: .down, action: toggleFavorite)
+            .onKeyPress("i", phases: .down, action: togglePermissions)
     }
 
     /// ⌘⌫ deletes the selected item, and ⌫ in an empty search field leaves the page.
@@ -38,7 +39,9 @@ struct LauncherKeyCommands: ViewModifier {
     }
 
     /// While a query is typed, the search field handles Return itself when it submits.
-    private func run() -> KeyPress.Result {
+    private func run(_ keyPress: KeyPress) -> KeyPress.Result {
+        // Holding Return must not confirm what the first press only asked about.
+        guard keyPress.phase == .down else { return .handled }
         guard model.isSettingsButtonSelected || model.isQueryBlank else { return .ignored }
         model.runSelected()
         return .handled
@@ -47,5 +50,10 @@ struct LauncherKeyCommands: ViewModifier {
     private func toggleFavorite(_ keyPress: KeyPress) -> KeyPress.Result {
         guard keyPress.modifiers.contains(.command) else { return .ignored }
         return model.toggleFavoriteForSelection() ? .handled : .ignored
+    }
+
+    private func togglePermissions(_ keyPress: KeyPress) -> KeyPress.Result {
+        guard keyPress.modifiers.contains(.command) else { return .ignored }
+        return model.togglePermissionsForSelection() ? .handled : .ignored
     }
 }

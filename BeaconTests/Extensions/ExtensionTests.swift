@@ -250,8 +250,12 @@ struct ExtensionTests {
         #expect(!model.canReorderFavoriteForSelection)
         #expect(!model.uninstallSelectedExtension())
 
+        model.runSelected()
+        #expect(model.listingIDShowingPermissions == "test")
+        #expect(manager.busyExtensionIDs.isEmpty)
         var resultsChange = observeChange(of: model)
         model.runSelected()
+        #expect(model.listingIDShowingPermissions == nil)
         try await waitUntil { model.selectedExtensionListing?.isInstalled == true }
         #expect(manager.installed.map(\.id) == ["test"])
         #expect(resultsChange.didChange)
@@ -276,6 +280,73 @@ struct ExtensionTests {
 
         model.goBack()
         #expect(dismissalCount == 1)
+    }
+
+    @Test @MainActor func updatesPointOutThePermissionsTheyAdd() async throws {
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let repository = root.appending(path: "repository", directoryHint: .isDirectory)
+        let manager = try installedManager(in: root, repository: repository)
+        #expect(manager.listings.first?.addedPermissions == [])
+
+        let newPath = "~/Library/Application Support/Editor/recent.json"
+        var permissions = Self.permissions
+        permissions.read = [newPath]
+        permissions.hosts.append("example.org")
+        try publish(manifest(version: "1.1.0", permissions: permissions), script: Self.script, version: "1.1.0", to: repository)
+        await manager.refreshCatalog()
+        #expect(manager.listings.first?.permissions == permissions)
+        #expect(manager.listings.first?.addedPermissions == [newPath, "example.org"])
+
+        await manager.install("test")
+        #expect(manager.errorMessage == nil)
+        #expect(manager.listings.first?.permissions == permissions)
+        #expect(manager.listings.first?.addedPermissions == [])
+    }
+
+    @Test @MainActor func permissionsOfTheSelectedExtensionCanBeShownAndHidden() throws {
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = LauncherModel(defaults: isolatedDefaults(named: #function), extensions: try installedManager(in: root))
+        #expect(!model.togglePermissionsForSelection())
+
+        model.presentExtensions()
+        #expect(model.listingIDShowingPermissions == nil)
+        #expect(model.togglePermissionsForSelection())
+        #expect(model.listingIDShowingPermissions == "test")
+        #expect(model.togglePermissionsForSelection())
+        #expect(model.listingIDShowingPermissions == nil)
+
+        model.togglePermissionsForSelection()
+        model.goBack()
+        #expect(model.listingIDShowingPermissions == nil)
+        #expect(model.isShowingExtensions)
+        model.goBack()
+        #expect(!model.isShowingExtensions)
+    }
+
+    @Test @MainActor func updatesThatAskForMoreWaitForAConfirmation() async throws {
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let repository = root.appending(path: "repository", directoryHint: .isDirectory)
+        let manager = try installedManager(in: root, repository: repository)
+        var permissions = Self.permissions
+        permissions.hosts.append("example.org")
+        try publish(manifest(version: "1.1.0", permissions: permissions), script: Self.script, version: "1.1.0", to: repository)
+        let model = LauncherModel(defaults: isolatedDefaults(named: #function), extensions: manager)
+        model.openExtensions()
+        try await waitUntil { model.selectedExtensionListing?.addedPermissions == ["example.org"] }
+
+        model.runSelected()
+        #expect(model.listingIDShowingPermissions == "test")
+        model.goBack()
+        model.runSelected()
+        #expect(manager.busyExtensionIDs.isEmpty)
+        #expect(manager.installedExtension(withID: "test")?.manifest.version == "1.0.0")
+
+        model.runSelected()
+        try await waitUntil { manager.installedExtension(withID: "test")?.manifest.version == "1.1.0" }
+        #expect(model.listingIDShowingPermissions == nil)
     }
 
     @Test @MainActor func presentingTheLauncherClosesTheExtensionsPage() throws {
@@ -431,10 +502,14 @@ struct ExtensionTests {
     }
 
     @MainActor
-    private func installedManager(in root: URL, script: String = Self.script) throws -> ExtensionManager {
+    private func installedManager(
+        in root: URL,
+        script: String = Self.script,
+        repository: URL? = nil
+    ) throws -> ExtensionManager {
         let directory = root.appending(path: "installed", directoryHint: .isDirectory)
         try write(manifest(), script: script, to: directory.appending(path: "test", directoryHint: .isDirectory))
-        let manager = ExtensionManager(directory: directory, repositoryURL: root)
+        let manager = ExtensionManager(directory: directory, repositoryURL: repository ?? root)
         manager.loadInstalledExtensions()
         return manager
     }

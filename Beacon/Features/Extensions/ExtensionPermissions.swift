@@ -25,13 +25,11 @@ nonisolated struct ExtensionPermissions: Codable, Hashable, Sendable {
         hosts = try container.decodeIfPresent([String].self, forKey: .hosts) ?? []
     }
 
-    /// One line for each kind of access, to show before the extension is installed.
-    var summary: [String] {
-        var lines: [String] = []
-        if !read.isEmpty { lines.append("Reads " + read.joined(separator: ", ")) }
-        if !applications.isEmpty { lines.append("Opens items in " + applications.joined(separator: ", ")) }
-        if !hosts.isEmpty { lines.append("Opens links to " + hosts.joined(separator: ", ")) }
-        return lines.isEmpty ? ["Reads no files"] : lines
+    /// Every path, application, and host that `other` does not include.
+    func added(to other: ExtensionPermissions) -> Set<String> {
+        Set(read).subtracting(other.read)
+            .union(Set(applications).subtracting(other.applications))
+            .union(Set(hosts).subtracting(other.hosts))
     }
 
     func validate() throws {

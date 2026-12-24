@@ -10,6 +10,8 @@ protocol Workspace {
     func openApplication(at url: URL)
     func icon(forFile path: String) -> NSImage
     func icon(forApplication bundleIdentifier: String) -> NSImage?
+    /// The name shown in the Finder, or `nil` when the application is not installed.
+    func name(ofApplication bundleIdentifier: String) -> String?
 }
 
 struct SystemWorkspace: Workspace {
@@ -40,5 +42,11 @@ struct SystemWorkspace: Workspace {
 
     func icon(forApplication bundleIdentifier: String) -> NSImage? {
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier).map { icon(forFile: $0.path) }
+    }
+
+    func name(ofApplication bundleIdentifier: String) -> String? {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier)
+            .map { FileManager.default.displayName(atPath: $0.path) }
+            .map { $0.hasSuffix(".app") ? String($0.dropLast(4)) : $0 }
     }
 }
