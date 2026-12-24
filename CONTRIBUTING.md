@@ -133,7 +133,7 @@ refactor(search): extract application discovery from LauncherModel
 docs: document the pull request title convention
 ```
 
-The title is the squash-merge commit message, so it must stand on its own in the `master` history. Its type also decides the next release when the pull request is merged: `feat` publishes a minor release, `fix` and `perf` publish a patch release, `type!:` publishes a major release, and other types do not publish a release. Keep it under roughly 72 characters, start the summary with a lowercase imperative verb, and do not end it with a period. Do not prefix the title with an issue number, a branch name, or `WIP`; mark work in progress by opening the pull request as a draft instead.
+The title is the squash-merge commit message, so it must stand on its own in the `master` history. It also becomes the changelog entry, and its type decides the version of the next release: `feat` calls for a minor release, `fix` and `perf` for a patch release, `type!:` for a major release, and other types do not call for a release. Keep it under roughly 72 characters, start the summary with a lowercase imperative verb, and do not end it with a period. Do not prefix the title with an issue number, a branch name, or `WIP`; mark work in progress by opening the pull request as a draft instead.
 
 ### Description
 
@@ -143,4 +143,4 @@ The title is the squash-merge commit message, so it must stand on its own in the
 - Keep each pull request focused on one concern.
 - Confirm that the project builds and tests pass locally.
 
-GitHub Actions runs the unit tests on every pull request targeting `master`; the release packages are built after merging. Merging a pull request into `master` publishes a release automatically when its title calls for one; contributors do not need to create release tags.
+GitHub Actions runs the unit tests on every pull request targeting `master`; the release packages are built after merging. After a merge, Release Please adds the change to the open release pull request, and merging that pull request publishes the release. Do not edit `CHANGELOG.md` or `.release-please-manifest.json` or create release tags by hand.

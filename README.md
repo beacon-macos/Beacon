@@ -50,28 +50,33 @@ xcodebuild -project Beacon.xcodeproj -scheme Beacon -configuration Debug build
 
 ## Releases
 
-GitHub Actions runs the unit tests on every pull request to `master`, and tests and builds every push to it. Every merge to `master` that contains a releasable change automatically creates a GitHub Release containing universal DMG, PKG, and ZIP packages.
+GitHub Actions runs the unit tests on every pull request to `master`, and tests and builds every push to it. [Release Please](https://github.com/googleapis/release-please) collects the changes merged since the last release in a release pull request that updates the version and `CHANGELOG.md`. Merging that pull request publishes a GitHub Release containing universal DMG, PKG, and ZIP packages.
 
 ### How the version is chosen
 
-The workflow reads the Conventional Commits messages merged since the latest `vMAJOR.MINOR.PATCH` tag. Because pull requests are squash-merged, these are the pull request titles:
+Release Please reads the Conventional Commits messages merged since the latest release. Because pull requests are squash-merged, these are the pull request titles:
 
 | Commits since the last release | Next version |
 | --- | --- |
 | `type!:` in a title, or a `BREAKING CHANGE:` footer | major, for example `v1.2.0` → `v2.0.0` |
 | `feat` | minor, for example `v1.2.0` → `v1.3.0` |
 | `fix` or `perf` | patch, for example `v1.2.0` → `v1.2.1` |
-| only `docs`, `ci`, `chore`, `refactor`, `test`, `style`, or `build` | no release |
+| only `docs`, `ci`, `chore`, `refactor`, `test`, `style`, or `build` | no release pull request |
 
-The workflow creates the tag on the merged commit, publishes the release with generated notes, and builds the app with the matching version. Follow the run in [GitHub Actions](https://github.com/dhkey/Beacon/actions); when it succeeds, the new version appears on the [Releases page](https://github.com/dhkey/Beacon/releases). If a run fails, nothing is tagged, and the next releasable merge includes those changes.
+### Publish a release
 
-### Release manually
+1. Review the open pull request titled `chore(release): release X.Y.Z`. It stays up to date as more changes are merged.
+2. Merge it when you want to publish the release.
+3. Follow the run in [GitHub Actions](https://github.com/beacon-macos/Beacon/actions). It creates the tag and a draft release, builds the app with the matching version, uploads the packages, and then publishes the release.
 
-To publish a release that the commit history would not produce, such as one containing only documentation changes, push an annotated tag in the exact `vMAJOR.MINOR.PATCH` format on a commit in `master`:
+If the build fails, the release stays a draft and Beacon does not offer it as an update. Rerun the failed jobs to finish publishing it. Do not create release tags by hand.
 
-```sh
-git tag -a v1.2.1 -m "Beacon 1.2.1"
-git push origin v1.2.1
+### Choose the version yourself
+
+To release a version that the commit history would not produce, such as one containing only documentation changes, merge a pull request whose description ends with a `Release-As` footer:
+
+```text
+Release-As: 1.9.0
 ```
 
 ## Install a release
