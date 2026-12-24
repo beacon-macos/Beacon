@@ -7,6 +7,7 @@ extension LauncherModel {
         defaults: UserDefaults,
         applications: ApplicationIndex? = nil,
         clipboardHistory: ClipboardHistory? = nil,
+        terminal: TerminalSession? = nil,
         exchangeRates: ExchangeRates? = nil,
         extensions: ExtensionManager? = nil,
         updater: Updater? = nil,
@@ -18,6 +19,8 @@ extension LauncherModel {
             applications: applications ?? ApplicationIndex(discoverApplications: { [] }),
             calculations: CalculationSearch(exchangeRates: exchangeRates ?? ExchangeRates(), locale: locale),
             clipboardHistory: clipboardHistory ?? ClipboardHistory(defaults: defaults),
+            terminal: terminal ?? .isolated(),
+            savedCommands: SavedCommandsStore(defaults: defaults),
             extensions: extensions ?? ExtensionManager(),
             updater: updater ?? Updater(defaults: defaults),
             workspace: workspace

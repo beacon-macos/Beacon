@@ -14,6 +14,12 @@ struct ResultOption: Hashable {
         case togglePermissions(ExtensionManager.Listing)
         case uninstallExtension(id: String)
         case extensionAction(ExtensionAction)
+        case openFolder(URL, application: String)
+        case leaveTerminal
+        case stopTerminalProgram
+        case clearTerminal
+        case newSavedCommand(String)
+        case deleteSavedCommand(String)
     }
 
     let title: String

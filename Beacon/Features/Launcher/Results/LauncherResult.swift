@@ -17,10 +17,12 @@ struct LauncherResult: Identifiable, Hashable {
         return false
     }
 
-    /// Every application has the same subtitle, so searching it would find all of them.
+    /// All applications have the same subtitle, and so do all saved commands. Searching it would find every one.
     var searchableSubtitle: String {
-        if case .application = target { return "" }
-        return subtitle
+        switch target {
+        case .application, .savedCommand: ""
+        default: subtitle
+        }
     }
 
     /// Results that exist only for the current query or release cannot be favorites.
@@ -40,6 +42,11 @@ enum LauncherTarget: Hashable {
     case extensionListing(ExtensionManager.Listing)
     case clipboardHistory
     case clipboardEntry(ClipboardHistory.Entry)
+    case terminal
+    case savedCommand(String)
+    /// Opens the page that saves a command, and `saveCommand` saves it.
+    case newSavedCommand
+    case saveCommand(String)
     case copy(String)
     case reloadExchangeRates
     case checkForUpdates
@@ -51,6 +58,9 @@ enum LauncherResultID {
     static let settings = "command:settings"
     static let extensions = "command:extensions"
     static let clipboardHistory = "command:clipboard-history"
+    static let terminal = "command:terminal"
+    static let newSavedCommand = "command:new-command"
+    static let saveCommand = "command:save-command"
     static let applications = "command:applications"
     static let calculation = "command:calculation"
     static let update = "command:update"

@@ -40,8 +40,10 @@ final class LauncherModel {
     let applications: ApplicationIndex
     let extensions: ExtensionManager
     let clipboardHistory: ClipboardHistory
+    private let terminal: TerminalSession
     let updater: Updater
     private let favorites: FavoritesStore
+    private let savedCommands: SavedCommandsStore
     private let calculations: CalculationSearch
     private let workspace: Workspace
 
@@ -56,6 +58,8 @@ final class LauncherModel {
         applications: ApplicationIndex,
         calculations: CalculationSearch,
         clipboardHistory: ClipboardHistory,
+        terminal: TerminalSession,
+        savedCommands: SavedCommandsStore,
         extensions: ExtensionManager,
         updater: Updater,
         workspace: Workspace
@@ -64,6 +68,8 @@ final class LauncherModel {
         self.applications = applications
         self.calculations = calculations
         self.clipboardHistory = clipboardHistory
+        self.terminal = terminal
+        self.savedCommands = savedCommands
         self.extensions = extensions
         self.updater = updater
         self.workspace = workspace
@@ -78,6 +84,7 @@ final class LauncherModel {
         calculations.onChange = { [weak self] in self?.rebuildResults() }
         updater.onChange = { [weak self] in self?.rebuildResults() }
         extensions.onInstalledExtensionsChanged = { [weak self] in self?.reloadExtensionResults() }
+        terminal.onEnd = { [weak self] message in self?.closeTerminal(showing: message) }
         clipboardHistory.onChange = { [weak self] in
             guard let self, isShowingClipboardHistory else { return }
             rebuildResults()
@@ -103,13 +110,29 @@ extension LauncherModel {
         return false
     }
 
+    /// The shell on the open page, or `nil` while another page is open.
+    var terminalSession: TerminalSession? {
+        if case .terminal(let session) = page { return session }
+        return nil
+    }
+
+    var isShowingTerminal: Bool {
+        terminalSession != nil
+    }
+
     var commandSession: ExtensionCommandSession? {
         if case .extensionCommand(let session) = page { return session }
         return nil
     }
 
+    /// Starts on the home page, but returns to the terminal as it was, because a program may still run in it.
     func prepareForPresentation() {
-        show(.home)
+        if isShowingTerminal {
+            closeOptions()
+            errorMessage = nil
+        } else {
+            show(.home)
+        }
         applications.refresh()
     }
 
@@ -180,6 +203,8 @@ extension LauncherModel {
         case .extensionCommand(let session): SearchMatcher.filtered(session.items, by: normalizedQuery)
         case .extensions: SearchMatcher.filtered(extensionListings, by: normalizedQuery)
         case .clipboardHistory: clipboardHistory.entries(matching: query).map(clipboardResults.result)
+        case .terminal: [.terminal]
+        case .newSavedCommand: SavedCommandResults.saving(query)
         }
         selectedIndex = min(selectedIndex, max(results.count - 1, 0))
 
@@ -212,6 +237,7 @@ extension LauncherModel {
     private func searchableResults() -> [LauncherResult] {
         LauncherResult.builtInCommands
             + [.update(from: updater)]
+            + savedCommands.commands.map(LauncherResult.savedCommand)
             + extensionCommands
             + applications.applications.map(LauncherResult.application)
     }
@@ -358,7 +384,13 @@ extension LauncherModel {
             )
         case .clipboardEntry(let entry):
             ClipboardResults.options(for: entry)
-        case .settings, .extensions, .clipboardHistory, .copy, .reloadExchangeRates, .checkForUpdates, .update:
+        case .terminal:
+            terminalSession.map(TerminalResults.options) ?? favorite
+        case .savedCommand(let command):
+            favorite + SavedCommandResults.options(for: command)
+        case .saveCommand:
+            []
+        case .settings, .extensions, .clipboardHistory, .newSavedCommand, .copy, .reloadExchangeRates, .checkForUpdates, .update:
             favorite
         }
     }
@@ -377,6 +409,19 @@ extension LauncherModel {
         case .extensionAction(let action):
             perform(action)
             dismiss()
+        case .openFolder(let url, let application):
+            workspace.open(url, inApplication: application)
+            dismiss()
+        case .leaveTerminal:
+            show(.home)
+        case .stopTerminalProgram:
+            terminalSession?.stopProgram()
+        case .clearTerminal:
+            terminalSession?.clear()
+        case .newSavedCommand(let command):
+            openNewSavedCommand(command)
+        case .deleteSavedCommand(let command):
+            deleteSavedCommand(command)
         case .moveToTrash(let url):
             moveToTrash(url, name: result.title)
         case .removeClipboardEntry(let entry):
@@ -445,6 +490,14 @@ extension LauncherModel {
             openExtensions()
         case .clipboardHistory:
             openClipboardHistory()
+        case .terminal:
+            openTerminal()
+        case .savedCommand(let command):
+            runSavedCommand(command)
+        case .newSavedCommand:
+            openNewSavedCommand()
+        case .saveCommand(let command):
+            saveCommand(command)
         case .extensionCommand(let extensionID, let commandID):
             runExtensionCommand(extensionID: extensionID, commandID: commandID)
         case .extensionListing(let listing):
@@ -495,6 +548,68 @@ extension LauncherModel {
         guard case .clipboardEntry(let entry) = selectedResult?.target else { return false }
         clipboardHistory.remove(entry)
         return true
+    }
+}
+
+// MARK: - Terminal
+
+extension LauncherModel {
+    /// Opens the terminal and types the command there, but leaves it to the person to run it.
+    func openTerminal(with command: String = "") {
+        show(.terminal(terminal))
+        terminal.start()
+        terminal.type(command)
+    }
+
+    /// Opens the terminal when the query on the home page starts with `>`, and moves the rest of it there.
+    ///
+    /// The view calls this once the search field shows the query. A query that changes while the field still reports
+    /// it would leave the `>` in the field.
+    func openTerminalIfRequested() {
+        guard case .home = page, query.first == ">" else { return }
+        openTerminal(with: String(query.dropFirst().drop(while: \.isWhitespace)))
+    }
+
+    private func closeTerminal(showing message: String?) {
+        guard isShowingTerminal else { return }
+        show(.home)
+        errorMessage = message
+    }
+}
+
+// MARK: - Saved commands
+
+extension LauncherModel {
+    /// Opens the page that saves a command, with the one that the person probably means.
+    private func openNewSavedCommand(_ command: String = "") {
+        show(.newSavedCommand)
+        query = command
+    }
+
+    /// Saves the command and shows it among the favorites, where it is only one key away.
+    private func saveCommand(_ command: String) {
+        savedCommands.add(command)
+        let id = LauncherResult.savedCommand(command).id
+        favorites.add(id)
+        show(.home)
+        selectedIndex = results.firstIndex { $0.id == id } ?? 0
+    }
+
+    private func deleteSavedCommand(_ command: String) {
+        savedCommands.remove(command)
+        favorites.remove(LauncherResult.savedCommand(command).id)
+        rebuildResults()
+    }
+
+    /// The terminal can run only one program, which would take the command for its own input.
+    private func runSavedCommand(_ command: String) {
+        guard !terminal.isRunningProgram else {
+            errorMessage = "“\(terminal.programName ?? "A program")” still runs in Quick Terminal. "
+                + "End it to run “\(command)”."
+            return
+        }
+        show(.terminal(terminal))
+        terminal.run(command)
     }
 }
 

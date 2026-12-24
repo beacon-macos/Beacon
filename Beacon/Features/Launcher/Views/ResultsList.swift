@@ -96,10 +96,17 @@ struct ResultsList: View {
     }
 
     private func accessibilityIdentifier(for result: LauncherResult) -> String {
-        if case .clipboardEntry = result.target { return "clipboardEntry" }
+        switch result.target {
+        case .clipboardEntry: return "clipboardEntry"
+        case .savedCommand: return "savedCommandResult"
+        default: break
+        }
         return switch result.id {
         case LauncherResultID.settings: "openBeaconSettingsResult"
         case LauncherResultID.clipboardHistory: "clipboardHistoryResult"
+        case LauncherResultID.terminal: "terminalResult"
+        case LauncherResultID.newSavedCommand: "newCommandResult"
+        case LauncherResultID.saveCommand: "saveCommandResult"
         case LauncherResultID.calculation: "calculationResult"
         case LauncherResultID.update: "updateResult"
         default: "launcherResult"

@@ -7,6 +7,9 @@ enum LauncherPage {
     case extensionCommand(ExtensionCommandSession)
     case extensions
     case clipboardHistory
+    case terminal(TerminalSession)
+    /// The search field has the command to save.
+    case newSavedCommand
 }
 
 extension LauncherPage {
@@ -45,6 +48,20 @@ extension LauncherPage {
                 accessibilityLabel: "Clipboard History. Back to all results",
                 accessibilityIdentifier: "clipboardHistoryChip"
             )
+        case .terminal(let session):
+            Chip(
+                title: session.directoryName,
+                symbolName: "terminal.fill",
+                accessibilityLabel: "Terminal in \(session.directoryPath). Back to all results",
+                accessibilityIdentifier: "terminalChip"
+            )
+        case .newSavedCommand:
+            Chip(
+                title: "Save Command",
+                symbolName: "terminal.fill",
+                accessibilityLabel: "Save Command. Back to all results",
+                accessibilityIdentifier: "newCommandChip"
+            )
         }
     }
 
@@ -54,6 +71,8 @@ extension LauncherPage {
         case .extensionCommand(let session): session.placeholder
         case .extensions: "Search extensions"
         case .clipboardHistory: "Search clipboard history"
+        case .terminal: ""
+        case .newSavedCommand: "Command to save, such as git pull"
         }
     }
 }

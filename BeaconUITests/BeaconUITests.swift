@@ -200,6 +200,37 @@ final class BeaconUITests: XCTestCase {
     }
 
     @MainActor
+    func testTerminalRunsCommandsAndGoesBack() throws {
+        let app = application(favoriteIDs: [])
+        app.launch()
+
+        let searchField = app.textFields["launcherSearchField"]
+        XCTAssertTrue(searchField.waitForExistence(timeout: 2))
+        searchField.click()
+        searchField.typeText(">")
+        XCTAssertTrue(app.buttons["terminalChip"].waitForExistence(timeout: 2))
+
+        let screen = app.textViews["terminalScreen"]
+        XCTAssertTrue(screen.waitForExistence(timeout: 2))
+        app.typeText("echo $((40 + 2))\r")
+        waitForText("\n42\n", in: screen)
+
+        // The shell keeps running while other results are shown.
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(app.buttons["terminalChip"].waitForNonExistence(timeout: 2))
+        XCTAssertTrue(searchField.waitForExistence(timeout: 2))
+        searchField.click()
+        searchField.typeText(">")
+        waitForText("\n42\n", in: screen)
+    }
+
+    @MainActor
+    private func waitForText(_ text: String, in element: XCUIElement) {
+        let appeared = expectation(for: NSPredicate(format: "value CONTAINS %@", text), evaluatedWith: element)
+        wait(for: [appeared], timeout: 10)
+    }
+
+    @MainActor
     func testSettingsOpensTheExtensionsPage() throws {
         let app = application(favoriteIDs: ["command:settings"], extensionsDirectory: try fixtureExtensionsDirectory())
         app.launch()

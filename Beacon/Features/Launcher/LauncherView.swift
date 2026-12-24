@@ -44,12 +44,16 @@ struct LauncherView: View {
         .onReceive(NotificationCenter.default.publisher(for: .beaconDidShow)) { _ in
             Task { await focusSearch() }
         }
+        .onChange(of: model.query) { model.openTerminalIfRequested() }
+        .onChange(of: model.isShowingTerminal) { Task { await focusSearch() } }
         .modifier(LauncherKeyCommands(model: model))
     }
 
     private var results: some View {
         Group {
-            if model.results.isEmpty {
+            if let session = model.terminalSession {
+                TerminalView(session: session, model: model)
+            } else if model.results.isEmpty {
                 EmptyResultsView(model: model, scheme: scheme)
             } else {
                 ResultsList(model: model, scheme: scheme)
@@ -71,9 +75,10 @@ struct LauncherView: View {
         }
     }
 
-    /// The panel accepts focus only shortly after it appears.
+    /// The panel accepts focus only shortly after it appears. The terminal page has no search field.
     private func focusSearch() async {
         try? await Task.sleep(for: .milliseconds(80))
+        guard !model.isShowingTerminal else { return }
         isSearchFocused = true
     }
 }

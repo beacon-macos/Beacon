@@ -16,7 +16,8 @@ struct LauncherFooter: View {
                 if model.hasOptionsForSelection {
                     KeyHint("⌘", "K", action: "options", scheme: scheme)
                 }
-                if model.isShowingPage {
+                // A program that runs in the terminal gets Escape.
+                if model.isShowingPage, model.terminalSession?.programName == nil {
                     KeyHint("esc", action: model.listingIDShowingPermissions == nil ? "back" : "close", scheme: scheme)
                 }
             }
@@ -42,10 +43,19 @@ struct LauncherFooter: View {
                     KeyHint("⌘", "⌫", action: "uninstall", scheme: scheme)
                 }
             }
+        case .newSavedCommand:
+            if !model.results.isEmpty {
+                KeyHint("↩", action: returnAction, scheme: scheme)
+            }
         case .clipboardHistory:
             if !model.results.isEmpty {
                 KeyHint("↩", action: returnAction, scheme: scheme)
                 KeyHint("⌘", "⌫", action: "delete", scheme: scheme)
+            }
+        case .terminal(let session):
+            if session.programName == nil {
+                KeyHint("↩", action: "run", scheme: scheme)
+                KeyHint("tab", action: "complete", scheme: scheme)
             }
         }
     }
@@ -79,6 +89,8 @@ struct LauncherFooter: View {
     private var returnAction: String {
         switch model.selectedResult?.target {
         case .copy, .clipboardEntry: "copy"
+        case .savedCommand: "run"
+        case .saveCommand: "save"
         case .reloadExchangeRates: "try again"
         case .checkForUpdates: "check"
         case .update: model.updater.canInstallUpdate ? "update" : "download"

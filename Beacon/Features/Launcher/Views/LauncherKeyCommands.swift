@@ -2,19 +2,25 @@ import AppKit
 import SwiftUI
 
 /// Every key the launcher handles besides typing in the search field.
+///
+/// On the terminal page, the terminal gets the keys and passes on the ones for the launcher.
 struct LauncherKeyCommands: ViewModifier {
     let model: LauncherModel
 
     func body(content: Content) -> some View {
         content
-            .onExitCommand { model.goBack() }
-            .onKeyPress(.delete, phases: [.down, .repeat], action: delete)
-            .onKeyPress(.upArrow, phases: [.down, .repeat]) { move(by: -1, $0) }
-            .onKeyPress(.downArrow, phases: [.down, .repeat]) { move(by: 1, $0) }
-            .onKeyPress(.leftArrow, phases: [.down, .repeat]) { moveToButton(by: -1, $0) }
-            .onKeyPress(.rightArrow, phases: [.down, .repeat]) { moveToButton(by: 1, $0) }
-            .onKeyPress(.return, phases: [.down, .repeat], action: run)
-            .onKeyPress(phases: .down, action: toggleOptions)
+            .onExitCommand { if !model.isShowingTerminal { model.goBack() } }
+            .onKeyPress(.delete, phases: [.down, .repeat]) { handle($0, with: delete) }
+            .onKeyPress(.upArrow, phases: [.down, .repeat]) { handle($0) { move(by: -1, $0) } }
+            .onKeyPress(.downArrow, phases: [.down, .repeat]) { handle($0) { move(by: 1, $0) } }
+            .onKeyPress(.leftArrow, phases: [.down, .repeat]) { handle($0) { moveToButton(by: -1, $0) } }
+            .onKeyPress(.rightArrow, phases: [.down, .repeat]) { handle($0) { moveToButton(by: 1, $0) } }
+            .onKeyPress(.return, phases: [.down, .repeat]) { handle($0, with: run) }
+            .onKeyPress(phases: .down) { handle($0, with: toggleOptions) }
+    }
+
+    private func handle(_ keyPress: KeyPress, with action: (KeyPress) -> KeyPress.Result) -> KeyPress.Result {
+        model.isShowingTerminal ? .ignored : action(keyPress)
     }
 
     /// ⌘⌫ deletes the selected item, and ⌫ in an empty search field leaves the page.

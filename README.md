@@ -37,6 +37,7 @@ Open Beacon from anywhere with a global keyboard shortcut, search installed apps
 | 🔎 **Search** | Fuzzy matching across system and user Applications folders that ignores case and diacritics, with web search as a fallback |
 | 🧮 **[Calculator](#calculator-and-currencies)** | Arithmetic and currency conversion, such as `2+2` or `2$ in uah`, in any language |
 | 📋&nbsp;**[Clipboard&nbsp;history](#clipboard-history)** | The last 100 texts you copied, kept on your Mac |
+| 💻 **[Quick&nbsp;terminal](#quick-terminal)** | Type `>` to use your shell with its completion and aliases, or programs such as vim, right in the launcher |
 | 🧩 **[Extensions](#extensions)** | More commands, such as opening recent Visual Studio Code projects |
 | ⭐ **Favorites** | Add, remove, and rearrange them from the keyboard |
 | ⌨️ **[Global&nbsp;shortcut](#keyboard)** | `⌥ Space` by default, or any combination or double-tapped modifier you record |
@@ -66,6 +67,8 @@ The PKG provides a guided installer, while the ZIP contains the standalone appli
 | `⌥↑` `⌥↓` | Rearrange favorites |
 | `⌘⌫` | Delete the selected clipboard item, or uninstall the selected extension |
 | `→` `←` | Move through the buttons of the selected extension, and press one with `Return` |
+| `>` | Open the quick terminal from an empty search field |
+| `Tab` | Complete a command or file name in the quick terminal |
 | `Esc` | Go back, or dismiss Beacon |
 
 ## Calculator and currencies
@@ -100,6 +103,20 @@ Beacon remembers the last 100 texts you copy. Search for **Clipboard History** a
 </p>
 
 Beacon skips passwords and other items that apps such as password managers mark as private, and does not record copied files. The history stays on your Mac. Turn it off, or clear it, under **Clipboard** in Beacon Settings; turning it off deletes the saved history.
+
+## Quick terminal
+
+Type `>` in the search field, or search for **Quick Terminal**, to use your shell without opening a terminal window. What you type after `>` is typed into the shell, and `Return` runs it.
+
+It is the shell of your macOS account with your own settings, so `Tab` completion, aliases, history, and the prompt work as in your terminal, and variables and the directory stay between commands. If that shell is missing, Beacon uses zsh, which is a part of macOS. Programs such as `vim`, `top`, or `ssh` work too.
+
+- `Esc` goes back to all results while the shell waits for a command. While a program runs, the program gets `Esc`. `⌃[` always sends it, for shells with vi keys.
+- `⌘K` goes back to all results at any time, opens the current directory in Terminal, clears the output, or stops the running program.
+- To keep a command, press `⌘K` and choose **Save Command…**, or search for **Save Terminal Command**. Beacon suggests the last command, and you can change it before you save it. It becomes a row among your favorites, and `Return` runs it in the terminal. `⌘K` on the row deletes it.
+- Scroll, or press `⇧` with `Page Up` or `Page Down`, to see older output. Beacon keeps about 5,000 lines.
+- Select text with the mouse and press `⌘C` to copy it. Programs cannot use the mouse.
+
+The shell and its programs keep running while Beacon is hidden or shows other results, and Beacon opens on the terminal again if you left it there. The shell ends when you type `exit` or quit Beacon. Automatic updates wait for a running program, but not for jobs in the background, and the shell starts anew after an update.
 
 ## Extensions
 
