@@ -52,4 +52,8 @@ final class WorkspaceSpy: Workspace {
     func icon(forApplication bundleIdentifier: String) -> NSImage? {
         nil
     }
+
+    func name(ofApplication bundleIdentifier: String) -> String? {
+        nil
+    }
 }

@@ -22,6 +22,8 @@ final class LauncherModel {
     private(set) var results: [LauncherResult] = []
     private(set) var selectedIndex = 0
     private(set) var isSettingsButtonSelected = false
+    /// The extension whose permissions are shown below its row on the Extensions page.
+    private(set) var listingIDShowingPermissions: String?
 
     @ObservationIgnored var onPresent: (() -> Void)?
     @ObservationIgnored var onDismiss: (() -> Void)?
@@ -122,9 +124,11 @@ extension LauncherModel {
         onOpenSettings?()
     }
 
-    /// Leaves the open page, or dismisses the launcher when none is open.
+    /// Closes the permissions of an extension, leaves the open page, or dismisses the launcher when none is open.
     func goBack() {
-        if isShowingPage {
+        if listingIDShowingPermissions != nil {
+            listingIDShowingPermissions = nil
+        } else if isShowingPage {
             show(.home)
         } else {
             dismiss()
@@ -137,6 +141,7 @@ extension LauncherModel {
 
     private func show(_ page: LauncherPage) {
         self.page = page
+        listingIDShowingPermissions = nil
         query = ""
         selectFirstResult()
         rebuildResults()
@@ -364,6 +369,21 @@ extension LauncherModel {
         return listing
     }
 
+    func togglePermissions(of listing: ExtensionManager.Listing) {
+        listingIDShowingPermissions = listingIDShowingPermissions == listing.id ? nil : listing.id
+    }
+
+    @discardableResult
+    func togglePermissionsForSelection() -> Bool {
+        guard let listing = selectedExtensionListing else { return false }
+        togglePermissions(of: listing)
+        return true
+    }
+
+    func applicationName(for bundleIdentifier: String) -> String? {
+        workspace.name(ofApplication: bundleIdentifier)
+    }
+
     func refreshExtensionCatalog() {
         Task {
             await extensions.refreshCatalog()
@@ -415,8 +435,14 @@ extension LauncherModel {
         rebuildResults()
     }
 
-    private func installOrUpdate(_ listing: ExtensionManager.Listing) {
+    /// Shows permissions that are new to the person first, and installs once they confirm while seeing them.
+    func installOrUpdate(_ listing: ExtensionManager.Listing) {
         guard !listing.isInstalled || extensions.isUpdateAvailable(for: listing.id) else { return }
+        if listing.needsApproval, listingIDShowingPermissions != listing.id {
+            listingIDShowingPermissions = listing.id
+            return
+        }
+        listingIDShowingPermissions = nil
         Task { await extensions.install(listing.id) }
     }
 }

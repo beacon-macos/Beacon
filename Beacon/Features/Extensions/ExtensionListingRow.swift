@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// An extension on the Extensions page, with buttons to install, update, and uninstall it.
+/// An extension on the Extensions page, with buttons to show its permissions and to install, update, and uninstall it.
 struct ExtensionListingRow: View {
     let listing: ExtensionManager.Listing
     let icon: NSImage?
@@ -9,9 +9,11 @@ struct ExtensionListingRow: View {
     let isSelected: Bool
     let isBusy: Bool
     let isUpdateAvailable: Bool
+    let isShowingPermissions: Bool
     let scheme: ColorScheme
     let onPointerMove: () -> Void
     let onSelect: () -> Void
+    let onTogglePermissions: () -> Void
     let onInstall: () -> Void
     let onUninstall: () -> Void
 
@@ -30,14 +32,17 @@ struct ExtensionListingRow: View {
                 if listing.isInstalled {
                     BeaconTag(title: "installed", scheme: scheme)
                 }
-                if isUpdateAvailable {
+                permissionsButton
+                // The permissions have the button themselves while they wait for a confirmation.
+                let isConfirming = isShowingPermissions && listing.needsApproval
+                if isUpdateAvailable, !isConfirming {
                     Button("Update", action: onInstall)
                         .accessibilityIdentifier("updateExtensionButton")
                 }
                 if listing.isInstalled {
                     Button("Uninstall", action: onUninstall)
                         .accessibilityIdentifier("uninstallExtensionButton")
-                } else {
+                } else if !isConfirming {
                     Button("Install", action: onInstall)
                         .accessibilityIdentifier("installExtensionButton")
                 }
@@ -54,5 +59,25 @@ struct ExtensionListingRow: View {
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("extensionListing")
+    }
+
+    /// Says so when the update asks for more than the installed version, because that is easy to miss.
+    private var permissionsButton: some View {
+        let asksForMore = !listing.addedPermissions.isEmpty
+        return Button(action: onTogglePermissions) {
+            HStack(spacing: 6) {
+                Image(systemName: isShowingPermissions ? "lock.shield.fill" : "lock.shield")
+                if asksForMore {
+                    Text("New permissions")
+                }
+            }
+            .foregroundStyle(
+                asksForMore || isShowingPermissions ? Color.beaconAccent(scheme) : Color.beaconInk(scheme)
+            )
+        }
+        .help(isShowingPermissions ? "Hide permissions (⌘I)" : "Show permissions (⌘I)")
+        .accessibilityLabel(asksForMore ? "New permissions" : "Permissions")
+        .accessibilityValue(isShowingPermissions ? "Shown" : "Hidden")
+        .accessibilityIdentifier("extensionPermissionsButton")
     }
 }

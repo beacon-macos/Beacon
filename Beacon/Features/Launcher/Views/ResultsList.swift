@@ -12,8 +12,10 @@ struct ResultsList: View {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(model.results.enumerated()), id: \.element.id) { index, result in
-                        row(for: result, at: index)
-                            .id(result.id)
+                        VStack(spacing: 0) {
+                            row(for: result, at: index)
+                        }
+                        .id(result.id)
                     }
                 }
                 .padding(.vertical, 6)
@@ -23,6 +25,10 @@ struct ResultsList: View {
                 withAnimation(.easeOut(duration: 0.12)) {
                     proxy.scrollTo(model.results[index].id, anchor: .center)
                 }
+            }
+            .onChange(of: model.listingIDShowingPermissions) { _, listingID in
+                guard listingID != nil, model.results.indices.contains(model.selectedIndex) else { return }
+                proxy.scrollTo(model.results[model.selectedIndex].id)
             }
         }
         .onChange(of: model.query, initial: true) { _, _ in
@@ -34,6 +40,7 @@ struct ResultsList: View {
     private func row(for result: LauncherResult, at index: Int) -> some View {
         let isSelected = !model.isSettingsButtonSelected && index == model.selectedIndex
         if case .extensionListing(let listing) = result.target {
+            let isShowingPermissions = model.listingIDShowingPermissions == listing.id
             ExtensionListingRow(
                 listing: listing,
                 icon: result.icon,
@@ -41,12 +48,25 @@ struct ResultsList: View {
                 isSelected: isSelected,
                 isBusy: model.extensions.busyExtensionIDs.contains(listing.id),
                 isUpdateAvailable: model.extensions.isUpdateAvailable(for: listing.id),
+                isShowingPermissions: isShowingPermissions,
                 scheme: scheme,
                 onPointerMove: { selectFromPointer(index) },
                 onSelect: { model.selectResult(at: index) },
-                onInstall: { Task { await model.extensions.install(listing.id) } },
+                onTogglePermissions: { model.togglePermissions(of: listing) },
+                onInstall: {
+                    model.selectResult(at: index)
+                    model.installOrUpdate(listing)
+                },
                 onUninstall: { model.extensions.uninstall(listing.id) }
             )
+            if isShowingPermissions {
+                ExtensionPermissionsView(
+                    listing: listing,
+                    applicationName: { model.applicationName(for: $0) },
+                    scheme: scheme,
+                    onInstall: { model.installOrUpdate(listing) }
+                )
+            }
         } else {
             ResultRow(
                 result: result,

@@ -10,7 +10,7 @@ struct LauncherFooter: View {
         HStack(spacing: 18) {
             hints
             if model.isShowingPage {
-                KeyHint("esc", action: "back", scheme: scheme)
+                KeyHint("esc", action: model.listingIDShowingPermissions == nil ? "back" : "close", scheme: scheme)
             }
             Spacer()
             settingsButton
@@ -36,6 +36,7 @@ struct LauncherFooter: View {
                 if listing.isInstalled {
                     KeyHint("⌘", "⌫", action: "uninstall", scheme: scheme)
                 }
+                KeyHint("⌘", "I", action: "permissions", scheme: scheme)
             }
         case .clipboardHistory:
             if !model.results.isEmpty {

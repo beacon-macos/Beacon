@@ -65,6 +65,7 @@ The PKG provides a guided installer, while the ZIP contains the standalone appli
 | `⌘K` | Add the selected result to your favorites, or remove it |
 | `⌥↑` `⌥↓` | Rearrange favorites |
 | `⌘⌫` | Delete the selected clipboard item, or uninstall the selected extension |
+| `⌘I` | Show or hide the permissions of the selected extension |
 | `Esc` | Go back, or dismiss Beacon |
 
 ## Calculator and currencies
@@ -102,7 +103,7 @@ Beacon skips passwords and other items that apps such as password managers mark 
 
 ## Extensions
 
-Extensions add commands to the launcher. Manage them on the launcher's **Extensions** page: search for **Manage Extensions**, or click **Manage Extensions** in Beacon Settings. Press `Return` to install or update the selected extension, `⌘⌫` to uninstall it, and `Esc` to go back. Beacon downloads extensions from the [dhkey/extensions](https://github.com/dhkey/extensions) repository, which also documents how to write one.
+Extensions add commands to the launcher. Manage them on the launcher's **Extensions** page: search for **Manage Extensions**, or click **Manage Extensions** in Beacon Settings. Press `Return` to install or update the selected extension, `⌘⌫` to uninstall it, `⌘I` to show its permissions, and `Esc` to go back. Beacon downloads extensions from the [dhkey/extensions](https://github.com/dhkey/extensions) repository, which also documents how to write one.
 
 <p align="center">
   <picture>
@@ -113,7 +114,7 @@ Extensions add commands to the launcher. Manage them on the launcher's **Extensi
 
 For example, the **Visual Studio Code** extension adds an **Open Recent Project** command. Run it, type to filter your recent projects and workspaces, and press `Return` to open the selected one in Visual Studio Code. Press `Esc` to go back to all results.
 
-Extensions are JavaScript files that Beacon runs without network access. Each one lists the files it reads, the applications it opens items in, and the sites it links to; the Extensions page shows that list before you install or update the extension, and Beacon refuses everything else. Extensions can never ask for the data of browsers, password managers, or messengers, open items in a terminal, or run applications and scripts. Beacon installs only files that match the checksums in the extension catalog.
+Extensions are JavaScript files that Beacon runs without network access. Each one lists the files it reads, the applications it opens items in, and the sites it links to; Beacon shows that list and waits for you to allow it before it installs an extension or an update that asks for more, and refuses everything else. Extensions can never ask for the data of browsers, password managers, or messengers, open items in a terminal, or run applications and scripts. Beacon installs only files that match the checksums in the extension catalog.
 
 ## Appearance and settings
 
