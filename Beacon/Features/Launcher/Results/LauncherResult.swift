@@ -40,6 +40,7 @@ enum LauncherTarget: Hashable {
     case extensionListing(ExtensionManager.Listing)
     case clipboardHistory
     case clipboardEntry(ClipboardHistory.Entry)
+    case terminal
     case copy(String)
     case reloadExchangeRates
     case checkForUpdates
@@ -51,6 +52,7 @@ enum LauncherResultID {
     static let settings = "command:settings"
     static let extensions = "command:extensions"
     static let clipboardHistory = "command:clipboard-history"
+    static let terminal = "command:terminal"
     static let applications = "command:applications"
     static let calculation = "command:calculation"
     static let update = "command:update"

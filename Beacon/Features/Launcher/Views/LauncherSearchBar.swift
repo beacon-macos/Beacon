@@ -19,17 +19,29 @@ struct LauncherSearchBar: View {
                 PageChip(chip: chip, scheme: scheme, action: model.goBack)
             }
 
-            TextField(model.page.searchPlaceholder, text: $model.query)
-                .textFieldStyle(.plain)
-                .font(.beacon(16))
-                .foregroundStyle(Color.beaconInk(scheme))
-                .tint(Color.beaconAccent(scheme))
-                .focused(isFocused)
-                .onSubmit(model.runSelected)
-                .accessibilityIdentifier("launcherSearchField")
+            if model.isTerminalInteractive {
+                Text(model.terminal.entries.last?.command ?? "")
+                    .font(.beacon(16))
+                    .foregroundStyle(Color.beaconMuted(scheme))
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                searchField
+            }
         }
         .padding(.horizontal, 14)
         .frame(height: 52)
+    }
+
+    private var searchField: some View {
+        TextField(model.page.searchPlaceholder, text: $model.query)
+            .textFieldStyle(.plain)
+            .font(.beacon(16))
+            .foregroundStyle(Color.beaconInk(scheme))
+            .tint(Color.beaconAccent(scheme))
+            .focused(isFocused)
+            .onSubmit(model.runSelected)
+            .accessibilityIdentifier("launcherSearchField")
     }
 }
 

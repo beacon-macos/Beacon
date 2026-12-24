@@ -44,12 +44,19 @@ struct LauncherView: View {
         .onReceive(NotificationCenter.default.publisher(for: .beaconDidShow)) { _ in
             Task { await focusSearch() }
         }
+        .onChange(of: model.query) { model.openTerminalIfRequested() }
+        .onChange(of: model.isTerminalInteractive) { _, isInteractive in
+            guard !isInteractive else { return }
+            Task { await focusSearch() }
+        }
         .modifier(LauncherKeyCommands(model: model))
     }
 
     private var results: some View {
         Group {
-            if model.results.isEmpty {
+            if model.isShowingTerminal {
+                TerminalView(model: model, scheme: scheme)
+            } else if model.results.isEmpty {
                 EmptyResultsView(model: model, scheme: scheme)
             } else {
                 ResultsList(model: model, scheme: scheme)

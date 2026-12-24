@@ -40,6 +40,7 @@ final class LauncherModel {
     let applications: ApplicationIndex
     let extensions: ExtensionManager
     let clipboardHistory: ClipboardHistory
+    let terminal: TerminalSession
     let updater: Updater
     private let favorites: FavoritesStore
     private let calculations: CalculationSearch
@@ -56,6 +57,7 @@ final class LauncherModel {
         applications: ApplicationIndex,
         calculations: CalculationSearch,
         clipboardHistory: ClipboardHistory,
+        terminal: TerminalSession,
         extensions: ExtensionManager,
         updater: Updater,
         workspace: Workspace
@@ -64,6 +66,7 @@ final class LauncherModel {
         self.applications = applications
         self.calculations = calculations
         self.clipboardHistory = clipboardHistory
+        self.terminal = terminal
         self.extensions = extensions
         self.updater = updater
         self.workspace = workspace
@@ -103,13 +106,24 @@ extension LauncherModel {
         return false
     }
 
+    var isShowingTerminal: Bool {
+        if case .terminal = page { return true }
+        return false
+    }
+
     var commandSession: ExtensionCommandSession? {
         if case .extensionCommand(let session) = page { return session }
         return nil
     }
 
+    /// Starts on the home page, but returns to the terminal as it was, because its command may still run.
     func prepareForPresentation() {
-        show(.home)
+        if isShowingTerminal {
+            closeOptions()
+            errorMessage = nil
+        } else {
+            show(.home)
+        }
         applications.refresh()
     }
 
@@ -180,6 +194,7 @@ extension LauncherModel {
         case .extensionCommand(let session): SearchMatcher.filtered(session.items, by: normalizedQuery)
         case .extensions: SearchMatcher.filtered(extensionListings, by: normalizedQuery)
         case .clipboardHistory: clipboardHistory.entries(matching: query).map(clipboardResults.result)
+        case .terminal: [.terminal]
         }
         selectedIndex = min(selectedIndex, max(results.count - 1, 0))
 
@@ -235,10 +250,15 @@ extension LauncherModel {
     }
 
     /// Moves through the results and then to the settings button below them, or through the options while they are shown.
+    /// The terminal page has no results to move through, so it goes through earlier commands.
     func moveSelection(by offset: Int) {
         guard offset != 0 else { return }
         guard optionsMenu == nil else {
             optionsMenu?.moveSelection(by: offset)
+            return
+        }
+        guard !isShowingTerminal else {
+            showCommandFromHistory(by: offset)
             return
         }
         selectedExtensionButton = nil
@@ -358,6 +378,8 @@ extension LauncherModel {
             )
         case .clipboardEntry(let entry):
             ClipboardResults.options(for: entry)
+        case .terminal:
+            isShowingTerminal ? TerminalResults.options(for: terminal) : favorite
         case .settings, .extensions, .clipboardHistory, .copy, .reloadExchangeRates, .checkForUpdates, .update:
             favorite
         }
@@ -377,6 +399,17 @@ extension LauncherModel {
         case .extensionAction(let action):
             perform(action)
             dismiss()
+        case .openFolder(let url, let application):
+            workspace.open(url, inApplication: application)
+            dismiss()
+        case .leaveTerminal:
+            show(.home)
+        case .stopTerminalCommand:
+            terminal.interrupt()
+        case .clearTerminal:
+            terminal.clear()
+        case .deleteCommandHistory:
+            terminal.history.clear()
         case .moveToTrash(let url):
             moveToTrash(url, name: result.title)
         case .removeClipboardEntry(let entry):
@@ -445,6 +478,12 @@ extension LauncherModel {
             openExtensions()
         case .clipboardHistory:
             openClipboardHistory()
+        case .terminal:
+            if isShowingTerminal {
+                runTerminalCommand()
+            } else {
+                openTerminal()
+            }
         case .extensionCommand(let extensionID, let commandID):
             runExtensionCommand(extensionID: extensionID, commandID: commandID)
         case .extensionListing(let listing):
@@ -495,6 +534,55 @@ extension LauncherModel {
         guard case .clipboardEntry(let entry) = selectedResult?.target else { return false }
         clipboardHistory.remove(entry)
         return true
+    }
+}
+
+// MARK: - Terminal
+
+extension LauncherModel {
+    func openTerminal(with command: String = "") {
+        terminal.history.leave()
+        show(.terminal(terminal))
+        query = command
+    }
+
+    /// Opens the terminal when the query on the home page starts with `>`, and moves the rest of it there.
+    ///
+    /// The view calls this once the search field shows the query. A query that changes while the field still reports
+    /// it would leave the `>` in the field, where the shell would take it for writing into a file.
+    func openTerminalIfRequested() {
+        guard case .home = page, query.first == ">" else { return }
+        openTerminal(with: String(query.dropFirst().drop(while: \.isWhitespace)))
+    }
+
+    /// Stops the running command, or clears the typed one, as ⌃C does in a shell.
+    func interruptTerminal() {
+        if terminal.isRunning {
+            terminal.interrupt()
+        } else {
+            terminal.history.leave()
+            query = ""
+        }
+    }
+
+    /// Runs the typed command, or answers the one that runs already.
+    private func runTerminalCommand() {
+        if terminal.isRunning {
+            terminal.send(query + "\n")
+            query = ""
+        } else if terminal.run(query) {
+            query = ""
+        }
+    }
+
+    /// Whether a program such as vim shows its screen and gets every key.
+    var isTerminalInteractive: Bool {
+        isShowingTerminal && terminal.interactiveScreen != nil
+    }
+
+    private func showCommandFromHistory(by offset: Int) {
+        guard let command = terminal.history.move(by: offset, from: query) else { return }
+        query = command
     }
 }
 

@@ -16,7 +16,8 @@ struct LauncherFooter: View {
                 if model.hasOptionsForSelection {
                     KeyHint("⌘", "K", action: "options", scheme: scheme)
                 }
-                if model.isShowingPage {
+                // A program that gets every key gets Escape too.
+                if model.isShowingPage, !model.isTerminalInteractive {
                     KeyHint("esc", action: model.listingIDShowingPermissions == nil ? "back" : "close", scheme: scheme)
                 }
             }
@@ -46,6 +47,16 @@ struct LauncherFooter: View {
             if !model.results.isEmpty {
                 KeyHint("↩", action: returnAction, scheme: scheme)
                 KeyHint("⌘", "⌫", action: "delete", scheme: scheme)
+            }
+        case .terminal(let session):
+            if session.interactiveScreen != nil {
+                EmptyView()
+            } else if session.isRunning {
+                KeyHint("↩", action: "send", scheme: scheme)
+                KeyHint("⌃", "C", action: session.isStopping ? "force stop" : "stop", scheme: scheme)
+            } else {
+                KeyHint("↩", action: "run", scheme: scheme)
+                KeyHint("↑", "↓", action: "history", scheme: scheme)
             }
         }
     }

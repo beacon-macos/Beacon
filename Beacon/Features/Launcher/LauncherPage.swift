@@ -7,6 +7,7 @@ enum LauncherPage {
     case extensionCommand(ExtensionCommandSession)
     case extensions
     case clipboardHistory
+    case terminal(TerminalSession)
 }
 
 extension LauncherPage {
@@ -45,6 +46,13 @@ extension LauncherPage {
                 accessibilityLabel: "Clipboard History. Back to all results",
                 accessibilityIdentifier: "clipboardHistoryChip"
             )
+        case .terminal(let session):
+            Chip(
+                title: session.directoryName,
+                symbolName: "terminal.fill",
+                accessibilityLabel: "Terminal in \(session.directoryPath). Back to all results",
+                accessibilityIdentifier: "terminalChip"
+            )
         }
     }
 
@@ -54,6 +62,7 @@ extension LauncherPage {
         case .extensionCommand(let session): session.placeholder
         case .extensions: "Search extensions"
         case .clipboardHistory: "Search clipboard history"
+        case .terminal(let session): session.isRunning ? "Send input to the running command" : "Run a command"
         }
     }
 }

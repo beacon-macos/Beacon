@@ -100,6 +100,7 @@ struct ResultsList: View {
         return switch result.id {
         case LauncherResultID.settings: "openBeaconSettingsResult"
         case LauncherResultID.clipboardHistory: "clipboardHistoryResult"
+        case LauncherResultID.terminal: "terminalResult"
         case LauncherResultID.calculation: "calculationResult"
         case LauncherResultID.update: "updateResult"
         default: "launcherResult"

@@ -27,6 +27,7 @@ extension LauncherResult {
             tint: .sand,
             target: .clipboardHistory
         ),
+        .terminal,
         LauncherResult(
             id: LauncherResultID.applications,
             title: "Applications",

@@ -10,6 +10,7 @@ struct AppDependencies {
     let shortcuts: ShortcutSettings
     let applications: ApplicationIndex
     let clipboardHistory: ClipboardHistory
+    let terminal: TerminalSession
     let extensions: ExtensionManager
     let updater: Updater
     let launcher: LauncherModel
@@ -24,6 +25,7 @@ struct AppDependencies {
         shortcuts = ShortcutSettings(defaults: defaults)
         applications = ApplicationIndex()
         clipboardHistory = ClipboardHistory(storageURL: clipboardStorageURL, defaults: defaults)
+        terminal = TerminalSession(history: TerminalHistory(defaults: defaults))
         extensions = ExtensionManager(directory: extensionsDirectory)
         updater = Updater(defaults: defaults)
         launcher = LauncherModel(
@@ -31,6 +33,7 @@ struct AppDependencies {
             applications: applications,
             calculations: CalculationSearch(exchangeRates: ExchangeRates()),
             clipboardHistory: clipboardHistory,
+            terminal: terminal,
             extensions: extensions,
             updater: updater,
             workspace: workspace

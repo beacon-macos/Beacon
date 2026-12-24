@@ -200,6 +200,55 @@ final class BeaconUITests: XCTestCase {
     }
 
     @MainActor
+    func testTerminalRunsCommandsAndStopsThem() throws {
+        let app = application(favoriteIDs: [])
+        app.launch()
+
+        let searchField = app.textFields["launcherSearchField"]
+        XCTAssertTrue(searchField.waitForExistence(timeout: 2))
+        searchField.click()
+        searchField.typeText(">")
+        XCTAssertTrue(app.buttons["terminalChip"].waitForExistence(timeout: 2))
+        // The shell would take a `>` that is left in the field for writing into a file.
+        XCTAssertEqual(searchField.value as? String, "")
+
+        let output = app.textViews["terminalOutput"]
+        searchField.typeText("echo $((40 + 2))")
+        searchField.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(output.waitForExistence(timeout: 2))
+        waitForText("\n42\n", in: output)
+        XCTAssertEqual(searchField.value as? String, "")
+
+        searchField.typeKey(.upArrow, modifierFlags: [])
+        XCTAssertEqual(searchField.value as? String, "echo $((40 + 2))")
+        searchField.typeKey("c", modifierFlags: .control)
+        XCTAssertEqual(searchField.value as? String, "")
+
+        // The launcher stays usable while a command prints without a pause.
+        searchField.typeText("yes")
+        searchField.typeKey(.return, modifierFlags: [])
+        waitForText("Running…", in: output)
+        searchField.typeText("next")
+        XCTAssertEqual(searchField.value as? String, "next")
+        searchField.typeKey("c", modifierFlags: .control)
+        waitForText("Stopped", in: output)
+
+        // Typing goes to the search field even after a click on the output.
+        output.click()
+        app.typeText("1")
+        XCTAssertEqual(searchField.value as? String, "next1")
+
+        searchField.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(app.buttons["terminalChip"].waitForNonExistence(timeout: 2))
+    }
+
+    @MainActor
+    private func waitForText(_ text: String, in element: XCUIElement) {
+        let appeared = expectation(for: NSPredicate(format: "value CONTAINS %@", text), evaluatedWith: element)
+        wait(for: [appeared], timeout: 10)
+    }
+
+    @MainActor
     func testSettingsOpensTheExtensionsPage() throws {
         let app = application(favoriteIDs: ["command:settings"], extensionsDirectory: try fixtureExtensionsDirectory())
         app.launch()

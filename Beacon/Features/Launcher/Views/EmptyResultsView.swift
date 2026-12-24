@@ -43,7 +43,7 @@ struct EmptyResultsView: View {
                 .buttonStyle(BeaconButtonStyle(scheme: scheme))
                 .accessibilityIdentifier("turnOnClipboardHistoryButton")
             }
-        case .extensionCommand:
+        case .extensionCommand, .terminal:
             EmptyView()
         }
     }
@@ -55,6 +55,7 @@ struct EmptyResultsView: View {
         case .extensions: [.idle, .loading].contains(model.extensions.catalogState)
         // The clipboard page is empty for its own reasons, but the symbol still shows that apps are being indexed.
         case .clipboardHistory: model.applications.isIndexing
+        case .terminal: false
         }
     }
 
@@ -68,6 +69,7 @@ struct EmptyResultsView: View {
         case .extensions:
             model.extensions.catalogState.errorMessage == nil ? "puzzlepiece.extension" : "exclamationmark.triangle"
         case .clipboardHistory: "doc.on.clipboard"
+        case .terminal: "terminal"
         }
     }
 
@@ -87,6 +89,8 @@ struct EmptyResultsView: View {
             model.clipboardHistory.isEnabled
                 ? noResults(orWhenQueryIsEmpty: "Text you copy appears here")
                 : "Clipboard history is off"
+        case .terminal:
+            "Type a command and press Return"
         }
     }
 

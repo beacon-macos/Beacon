@@ -2,19 +2,26 @@ import AppKit
 import SwiftUI
 
 /// Every key the launcher handles besides typing in the search field.
+///
+/// While a program such as vim fills the terminal page, all keys are for its screen.
 struct LauncherKeyCommands: ViewModifier {
     let model: LauncherModel
 
     func body(content: Content) -> some View {
         content
-            .onExitCommand { model.goBack() }
-            .onKeyPress(.delete, phases: [.down, .repeat], action: delete)
-            .onKeyPress(.upArrow, phases: [.down, .repeat]) { move(by: -1, $0) }
-            .onKeyPress(.downArrow, phases: [.down, .repeat]) { move(by: 1, $0) }
-            .onKeyPress(.leftArrow, phases: [.down, .repeat]) { moveToButton(by: -1, $0) }
-            .onKeyPress(.rightArrow, phases: [.down, .repeat]) { moveToButton(by: 1, $0) }
-            .onKeyPress(.return, phases: [.down, .repeat], action: run)
-            .onKeyPress(phases: .down, action: toggleOptions)
+            .onExitCommand { if !model.isTerminalInteractive { model.goBack() } }
+            .onKeyPress(.delete, phases: [.down, .repeat]) { handle($0, with: delete) }
+            .onKeyPress(.upArrow, phases: [.down, .repeat]) { handle($0) { move(by: -1, $0) } }
+            .onKeyPress(.downArrow, phases: [.down, .repeat]) { handle($0) { move(by: 1, $0) } }
+            .onKeyPress(.leftArrow, phases: [.down, .repeat]) { handle($0) { moveToButton(by: -1, $0) } }
+            .onKeyPress(.rightArrow, phases: [.down, .repeat]) { handle($0) { moveToButton(by: 1, $0) } }
+            .onKeyPress(.return, phases: [.down, .repeat]) { handle($0, with: run) }
+            .onKeyPress(phases: .down) { handle($0, with: toggleOptions) }
+            .onKeyPress(phases: .down) { handle($0, with: interrupt) }
+    }
+
+    private func handle(_ keyPress: KeyPress, with action: (KeyPress) -> KeyPress.Result) -> KeyPress.Result {
+        model.isTerminalInteractive ? .ignored : action(keyPress)
     }
 
     /// ⌘⌫ deletes the selected item, and ⌫ in an empty search field leaves the page.
@@ -26,6 +33,8 @@ struct LauncherKeyCommands: ViewModifier {
             return .handled
         }
         guard model.isShowingPage, model.query.isEmpty else { return .ignored }
+        // Holding ⌫ to erase a command must not leave the terminal.
+        guard !model.isShowingTerminal || keyPress.phase == .down else { return .handled }
         model.goBack()
         return .handled
     }
@@ -71,6 +80,14 @@ struct LauncherKeyCommands: ViewModifier {
         guard keyPress.modifiers.contains(.command),
               keyPress.key == "k" || NSApp.currentEvent?.characters == "k" else { return .ignored }
         model.toggleOptions()
+        return .handled
+    }
+
+    /// ⌃C stops the command that runs on the terminal page.
+    private func interrupt(_ keyPress: KeyPress) -> KeyPress.Result {
+        guard model.isShowingTerminal, keyPress.modifiers == .control,
+              keyPress.key == "c" || NSApp.currentEvent?.characters == "\u{3}" else { return .ignored }
+        model.interruptTerminal()
         return .handled
     }
 }
