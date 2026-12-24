@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.13.0](https://github.com/dhkey/Beacon/compare/v1.12.0...v1.13.0) (2026-12-24)
+
+
+### Features
+
+* **launcher:** show options for the selected result with ⌘K ([#33](https://github.com/dhkey/Beacon/issues/33)) ([d07388b](https://github.com/dhkey/Beacon/commit/d07388b44ef277d54333326e74dcd149f95bb53c))
+* **terminal:** add a quick terminal page ([#37](https://github.com/dhkey/Beacon/issues/37)) ([06523db](https://github.com/dhkey/Beacon/commit/06523db306d76cfd4997c66ceaba9a0b73813c57))
+
+
+### Bug Fixes
+
+* **search:** rank results by how well their titles match ([#36](https://github.com/dhkey/Beacon/issues/36)) ([cf577d7](https://github.com/dhkey/Beacon/commit/cf577d724f74b5e68d9bc83f3077e3655f05c136))
+* **shortcuts:** add spacing between keys in the shortcut recorder ([#35](https://github.com/dhkey/Beacon/issues/35)) ([51de143](https://github.com/dhkey/Beacon/commit/51de143140d761cc92491bc2dc4e690febebb0b0))
+* **shortcuts:** show the current shortcut in the menu bar menu ([#31](https://github.com/dhkey/Beacon/issues/31)) ([de03d3c](https://github.com/dhkey/Beacon/commit/de03d3cdd45a039ec0cf8bff88f50eb19b39decc))
+
 ## [1.12.0](https://github.com/dhkey/Beacon/compare/v1.11.0...v1.12.0) (2026-12-24)
 
 
