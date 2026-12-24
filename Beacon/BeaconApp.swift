@@ -117,7 +117,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 #endif
-        if !CommandLine.arguments.contains(Updater.backgroundRelaunchArgument) {
+        if !Self.isRunningUnitTests, !CommandLine.arguments.contains(Updater.backgroundRelaunchArgument) {
             showLauncher()
         }
     }

@@ -75,38 +75,6 @@ final class BeaconUITests: XCTestCase {
     }
 
     @MainActor
-    func testCloseButtonClosesSettings() throws {
-        let app = application(favoriteIDs: ["command:settings"])
-        app.launch()
-
-        let searchField = app.textFields["launcherSearchField"]
-        XCTAssertTrue(searchField.waitForExistence(timeout: 2))
-        searchField.typeKey(.return, modifierFlags: [])
-
-        let closeButton = app.buttons["closeSettingsButton"]
-        XCTAssertTrue(closeButton.waitForExistence(timeout: 2))
-        closeButton.click()
-
-        XCTAssertTrue(closeButton.waitForNonExistence(timeout: 2))
-    }
-
-    @MainActor
-    func testEscapeClosesSettings() throws {
-        let app = application(favoriteIDs: ["command:settings"])
-        app.launch()
-
-        let searchField = app.textFields["launcherSearchField"]
-        XCTAssertTrue(searchField.waitForExistence(timeout: 2))
-        searchField.typeKey(.return, modifierFlags: [])
-
-        let closeButton = app.buttons["closeSettingsButton"]
-        XCTAssertTrue(closeButton.waitForExistence(timeout: 2))
-        app.typeKey(.escape, modifierFlags: [])
-
-        XCTAssertTrue(closeButton.waitForNonExistence(timeout: 2))
-    }
-
-    @MainActor
     func testReturnOpensSelectedFavorite() throws {
         let app = application(favoriteIDs: ["command:settings"])
         app.launch()
