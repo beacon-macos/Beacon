@@ -3,7 +3,6 @@ import AppKit
 /// Starts Beacon's services and connects them to its windows and the global shortcut.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private static let applicationIndexCheckInterval: TimeInterval = 24 * 60 * 60
     private static let updateCheckInterval: TimeInterval = 6 * 60 * 60
 
     private let dependencies = AppDependencies.forCurrentProcess()
@@ -81,10 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func startServices() {
-        let applications = dependencies.applications
-        applications.load()
-        repeatEvery(Self.applicationIndexCheckInterval) { applications.checkForNewApplications() }
-
+        dependencies.applications.refresh()
         dependencies.extensions.loadInstalledExtensions()
 
         // The unit test host shares the installed Beacon's history file, so it must not record into it.

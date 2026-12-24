@@ -22,7 +22,7 @@ struct AppDependencies {
         let workspace = SystemWorkspace()
         appearance = AppearanceSettings(defaults: defaults)
         shortcuts = ShortcutSettings(defaults: defaults)
-        applications = ApplicationIndex(workspace: workspace)
+        applications = ApplicationIndex()
         clipboardHistory = ClipboardHistory(storageURL: clipboardStorageURL, defaults: defaults)
         extensions = ExtensionManager(directory: extensionsDirectory)
         updater = Updater(defaults: defaults)

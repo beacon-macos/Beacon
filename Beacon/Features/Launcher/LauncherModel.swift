@@ -100,6 +100,7 @@ extension LauncherModel {
 
     func prepareForPresentation() {
         show(.home)
+        applications.refresh()
     }
 
     func openClipboardHistory() {
