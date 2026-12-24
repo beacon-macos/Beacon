@@ -1,7 +1,6 @@
 import Foundation
 import Observation
 
-/// The identifiers of favorite results, in the order the launcher shows them.
 @MainActor
 @Observable
 final class FavoritesStore {
@@ -38,7 +37,6 @@ final class FavoritesStore {
         }
     }
 
-    /// Returns `false` when either result is not a favorite.
     func swap(_ id: String, with otherID: String) -> Bool {
         guard let index = ids.firstIndex(of: id), let otherIndex = ids.firstIndex(of: otherID) else { return false }
         ids.swapAt(index, otherIndex)

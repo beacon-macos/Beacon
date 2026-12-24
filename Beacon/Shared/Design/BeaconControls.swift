@@ -1,8 +1,5 @@
 import SwiftUI
 
-// Controls shared by the launcher and settings: monospaced text, square corners, and one-pixel borders.
-
-/// A one-pixel separator that matches the borders.
 struct BeaconRule: View {
     let scheme: ColorScheme
 
@@ -14,7 +11,6 @@ struct BeaconRule: View {
     }
 }
 
-/// One keyboard key in a square frame. Special keys use SF Symbols, which stay clear at small sizes.
 struct KeyCap: View {
     let key: String
     let scheme: ColorScheme
@@ -67,7 +63,6 @@ struct KeyCap: View {
     }
 }
 
-/// The keys to press and what they do.
 struct KeyHint: View {
     let keys: [String]
     let action: String
@@ -127,7 +122,6 @@ struct BeaconErrorMessage: View {
 }
 
 struct BeaconButtonStyle: ButtonStyle {
-    /// Whether the button is the one that the keyboard presses.
     var isSelected = false
     let scheme: ColorScheme
 
@@ -168,7 +162,6 @@ struct BeaconButtonStyle: ButtonStyle {
     }
 }
 
-/// A square on/off switch that assistive technologies still see as a standard toggle.
 struct BeaconToggleStyle: ToggleStyle {
     let scheme: ColorScheme
 
@@ -194,7 +187,6 @@ struct BeaconToggleStyle: ToggleStyle {
     }
 }
 
-/// One option of a square segmented control.
 struct BeaconSegment: View {
     let title: String
     let isSelected: Bool

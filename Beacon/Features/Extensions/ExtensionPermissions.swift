@@ -1,15 +1,9 @@
 import Foundation
 
-/// What an extension may read and open. The manifest declares it, Beacon shows it before installing, and
-/// `ExtensionAccess` enforces it. An extension that declares nothing can read and open nothing but folders.
-///
 /// `scripts/validate.mjs` in the extension repository applies the same rules to every pull request.
 nonisolated struct ExtensionPermissions: Codable, Hashable, Sendable {
-    /// Files and folders the script may read, such as `~/Library/Application Support/Zed/db`.
     var read: [String] = []
-    /// Bundle identifiers of the applications that results may open paths in.
     var applications: [String] = []
-    /// Hosts of the `https` addresses that results may open.
     var hosts: [String] = []
 
     init(read: [String] = [], applications: [String] = [], hosts: [String] = []) {
@@ -25,7 +19,6 @@ nonisolated struct ExtensionPermissions: Codable, Hashable, Sendable {
         hosts = try container.decodeIfPresent([String].self, forKey: .hosts) ?? []
     }
 
-    /// Every path, application, and host that `other` does not include.
     func added(to other: ExtensionPermissions) -> Set<String> {
         Set(read).subtracting(other.read)
             .union(Set(applications).subtracting(other.applications))
@@ -61,8 +54,6 @@ nonisolated struct ExtensionPermissions: Codable, Hashable, Sendable {
             && !containsPrivateData(path)
     }
 
-    /// Whether the path belongs to a browser, password manager, wallet, or messenger, or is a credential store that
-    /// applications built on Chromium or Firefox keep among their files.
     static func containsPrivateData(_ path: String) -> Bool {
         let components = path.lowercased().split(separator: "/").map(String.init)
         if components.contains(where: privateNames.contains) { return true }

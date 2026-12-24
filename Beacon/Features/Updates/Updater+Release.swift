@@ -5,13 +5,11 @@ extension Updater {
         struct Archive: Equatable, Sendable {
             let url: URL
             let sha256: String
-            /// The `Beacon-vX.Y.Z.zip.sig` asset, or `nil` when the release is not signed.
             let signatureURL: URL?
         }
 
         let version: String
         let pageURL: URL
-        /// The `Beacon-vX.Y.Z.zip` asset, or `nil` when it has not been uploaded yet or has no digest.
         let archive: Archive?
     }
 

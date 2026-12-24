@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// A setting with its explanation on the left and its control on the right.
 struct SettingsRow<Control: View>: View {
     let title: String
     let detail: String
@@ -27,7 +26,6 @@ struct SettingsRow<Control: View>: View {
 }
 
 extension View {
-    /// Disables the control while it has nothing to do, and frames it while the keyboard selects it.
     func settingsControl(_ control: SettingsControl, in model: SettingsModel) -> some View {
         let isSelected = model.selectedControl == control
         return disabled(!model.isEnabled(control))

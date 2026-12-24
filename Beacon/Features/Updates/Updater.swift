@@ -2,7 +2,6 @@ import AppKit
 import Foundation
 import Observation
 
-/// Checks GitHub for a newer Beacon release and installs it in place of the running application.
 @MainActor
 @Observable
 final class Updater {
@@ -17,10 +16,8 @@ final class Updater {
     nonisolated static let repositoryName = "dhkey/Beacon"
     nonisolated static let latestReleaseURL = URL(string: "https://api.github.com/repos/\(repositoryName)/releases/latest")!
     nonisolated static let downloadsURL = URL(string: "https://github.com/\(repositoryName)/releases/download")!
-    /// Tells the relaunched application to start without showing the launcher.
     nonisolated static let backgroundRelaunchArgument = "--updated-in-background"
 
-    /// The newest release when it is newer than the running version.
     private(set) var release: Release?
     private(set) var phase = Phase.idle
     private(set) var isChecking = false
@@ -81,7 +78,6 @@ final class Updater {
             && fileManager.isWritableFile(atPath: applicationURL.deletingLastPathComponent().path)
     }
 
-    /// Whether a check or an installation is running, so there is nothing to start.
     var isBusy: Bool {
         isChecking || phase == .downloading || phase == .installed
     }
@@ -114,7 +110,6 @@ final class Updater {
         }
     }
 
-    /// Downloads and verifies the update without replacing the running application.
     func prepareUpdate() async {
         if let preparation {
             await preparation.value
@@ -226,7 +221,6 @@ final class Updater {
         }
     }
 
-    /// Far above the real sizes, but low enough that a bad response cannot fill the memory.
     private enum DownloadLimit {
         static let feed = 2_000_000
         static let archive = 100_000_000

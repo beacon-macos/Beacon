@@ -22,7 +22,6 @@ struct TerminalPageTests {
         model.query = "> echo typed"
         model.openTerminalIfRequested()
         #expect(model.isShowingTerminal)
-        // It is only typed, and the person decides whether to run it.
         try await waitUntil { terminal.text == "$ echo typed" }
     }
 

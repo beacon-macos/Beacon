@@ -1,7 +1,6 @@
 import Observation
 import SwiftUI
 
-/// The pages of the settings window, in the order of their tabs.
 enum SettingsTab: String, CaseIterable, Identifiable {
     case general
     case extensions
@@ -11,7 +10,6 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 
     var id: Self { self }
 
-    /// The controls on the page, from top to bottom.
     var controls: [SettingsControl] {
         switch self {
         case .general: [.theme, .shortcut, .resetShortcut]
@@ -23,7 +21,6 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     }
 }
 
-/// A control that the arrow keys can select.
 enum SettingsControl {
     case theme
     case shortcut
@@ -35,7 +32,6 @@ enum SettingsControl {
     case update
 }
 
-/// The open tab, the control selected with the keyboard, and what each control does.
 @MainActor
 @Observable
 final class SettingsModel {
@@ -45,7 +41,6 @@ final class SettingsModel {
     let updater: Updater
 
     private(set) var tab = SettingsTab.general
-    /// The control that Return presses, or `nil` while the arrow keys move through the tabs.
     private(set) var selectedControl: SettingsControl?
     private(set) var isRecordingShortcut = false
 
@@ -80,14 +75,12 @@ final class SettingsModel {
         isRecordingShortcut = false
     }
 
-    /// Goes to the next or previous tab, and around from the last one to the first.
     func moveTab(by offset: Int) {
         let tabs = SettingsTab.allCases
         let index = tabs.firstIndex(of: tab)! + offset
         open(tabs[(index + tabs.count) % tabs.count])
     }
 
-    /// Moves down from the tabs through the enabled controls, and back up to the tabs.
     func moveSelection(by offset: Int) {
         let controls = tab.controls
         var index = (selectedControl.flatMap(controls.firstIndex) ?? -1) + offset

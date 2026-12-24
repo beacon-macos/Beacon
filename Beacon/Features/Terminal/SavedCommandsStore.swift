@@ -1,6 +1,5 @@
 import Foundation
 
-/// The commands that the person saved to run them from the launcher.
 @MainActor
 final class SavedCommandsStore {
     static let key = "savedTerminalCommands"
@@ -18,7 +17,6 @@ final class SavedCommandsStore {
         }
     }
 
-    /// Does nothing when the command is saved already.
     func add(_ command: String) {
         guard !commands.contains(command) else { return }
         commands.append(command)

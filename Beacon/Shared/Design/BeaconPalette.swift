@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// A palette entry with a value for each appearance.
 struct BeaconColor {
     let light: UInt32
     let dark: UInt32
@@ -21,7 +20,6 @@ struct BeaconColor {
         Color(nsColor: Self.nsColor(scheme == .dark ? dark : light))
     }
 
-    /// Follows the appearance of the view or window that draws it.
     var dynamicNSColor: NSColor {
         let lightColor = Self.nsColor(light)
         let darkColor = Self.nsColor(dark)

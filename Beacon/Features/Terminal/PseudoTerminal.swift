@@ -2,16 +2,13 @@ import Darwin
 import Foundation
 import Synchronization
 
-/// The size of the terminal page in characters. The launcher does not resize, so it never changes.
 nonisolated struct TerminalSize: Equatable, Sendable {
     let columns: Int
     let rows: Int
 }
 
-/// A shell whose input and output are a terminal, so that it completes commands and runs programs such as vim.
 nonisolated final class PseudoTerminal: Sendable {
     private struct State {
-        /// `nil` once everything is read.
         var descriptor: Int32?
         var isFinished = false
     }
@@ -63,7 +60,6 @@ nonisolated final class PseudoTerminal: Sendable {
         state = Mutex(State(descriptor: descriptor))
     }
 
-    /// Reads on a thread of its own, and calls `onExit` with the exit code after the last output.
     func start(onOutput: @escaping @Sendable (Data) -> Void, onExit: @escaping @Sendable (Int32) -> Void) {
         guard let descriptor = state.withLock({ $0.descriptor }) else { return }
         Thread.detachNewThread { [self] in
@@ -101,7 +97,6 @@ nonisolated final class PseudoTerminal: Sendable {
         }
     }
 
-    /// The process group of the program that the shell runs in the foreground, or `nil` while there is none.
     var foregroundProgram: pid_t? {
         state.withLock { state in
             guard let descriptor = state.descriptor, !state.isFinished else { return nil }

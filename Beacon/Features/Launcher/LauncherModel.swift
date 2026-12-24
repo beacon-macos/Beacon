@@ -1,10 +1,6 @@
 import Foundation
 import Observation
 
-/// Holds the launcher's state: the query, the open page, its results, and the selection.
-///
-/// Features do the actual work and describe it as `LauncherResult`s. The model decides which results to show
-/// and passes the selected one back to its feature.
 @MainActor
 @Observable
 final class LauncherModel {
@@ -24,13 +20,9 @@ final class LauncherModel {
     private(set) var results: [LauncherResult] = []
     private(set) var selectedIndex = 0
     private(set) var isSettingsButtonSelected = false
-    /// The highlighted button of the selected extension, or `nil` when its whole row is highlighted.
     private(set) var selectedExtensionButton: ExtensionButton?
-    /// The extension whose permissions are shown below its row on the Extensions page.
     private(set) var listingIDShowingPermissions: String?
-    /// The options of a result while they are shown.
     private(set) var optionsMenu: ResultOptionsMenu?
-    /// Why the last option that was chosen failed.
     private(set) var errorMessage: String?
 
     @ObservationIgnored var onPresent: (() -> Void)?
@@ -110,7 +102,6 @@ extension LauncherModel {
         return false
     }
 
-    /// The shell on the open page, or `nil` while another page is open.
     var terminalSession: TerminalSession? {
         if case .terminal(let session) = page { return session }
         return nil
@@ -155,8 +146,6 @@ extension LauncherModel {
         onOpenSettings?()
     }
 
-    /// Closes the options or the permissions of an extension, leaves the open page, or dismisses the launcher when
-    /// none is open.
     func goBack() {
         if optionsMenu != nil {
             closeOptions()
@@ -191,7 +180,6 @@ extension LauncherModel {
         SearchMatcher.normalized(query)
     }
 
-    /// Whether the query is empty apart from spaces, so the home page shows favorites.
     var isQueryBlank: Bool {
         normalizedQuery.isEmpty
     }
@@ -254,13 +242,11 @@ extension LauncherModel {
 // MARK: - Selection
 
 extension LauncherModel {
-    /// The highlighted result, or `nil` when the settings button is highlighted or there are no results.
     var selectedResult: LauncherResult? {
         guard !isSettingsButtonSelected, results.indices.contains(selectedIndex) else { return nil }
         return results[selectedIndex]
     }
 
-    /// Moves through the results and then to the settings button below them, or through the options while they are shown.
     func moveSelection(by offset: Int) {
         guard offset != 0 else { return }
         guard optionsMenu == nil else {
@@ -337,7 +323,6 @@ extension LauncherModel {
         selectedResult.map { !options(for: $0).isEmpty } ?? false
     }
 
-    /// Shows the options of the selected result, or closes them.
     func toggleOptions() {
         if optionsMenu != nil {
             closeOptions()
@@ -355,14 +340,12 @@ extension LauncherModel {
         optionsMenu?.select(index)
     }
 
-    /// Performs the selected option, or asks to choose it again when it needs a confirmation.
     func chooseSelectedOption() {
         guard let result = optionsMenu?.result, let action = optionsMenu?.chooseSelectedOption() else { return }
         closeOptions()
         perform(action, on: result)
     }
 
-    /// The options that an extension or a feature adds come first, and the ones that delete something come last.
     private func options(for result: LauncherResult) -> [ResultOption] {
         let favorite = !isShowingPage && result.canBeFavorite
             ? [ResultOption.toggleFavorite(isFavorite: isFavorite(result))]
@@ -395,7 +378,6 @@ extension LauncherModel {
         }
     }
 
-    /// Options that lead out of the launcher dismiss it. The others change the results.
     private func perform(_ action: ResultOption.Action, on result: LauncherResult) {
         switch action {
         case .toggleFavorite:
@@ -466,7 +448,6 @@ extension LauncherModel {
         }
     }
 
-    /// Results that finish the task dismiss the launcher. The others open a page or update their own row.
     private func run(_ result: LauncherResult) {
         switch result.target {
         case .application(let url):
@@ -511,7 +492,6 @@ extension LauncherModel {
         }
     }
 
-    /// Installs the update and relaunches Beacon, or opens the release page when Beacon cannot replace itself.
     func installUpdate() {
         if updater.canInstallUpdate {
             Task { await updater.installUpdate() }
@@ -533,7 +513,6 @@ extension LauncherModel {
         }
     }
 
-    /// Deletes the selected clipboard entry or uninstalls the selected extension, depending on the open page.
     func deleteSelected() {
         closeOptions()
         if isShowingExtensions {
@@ -554,15 +533,12 @@ extension LauncherModel {
 // MARK: - Terminal
 
 extension LauncherModel {
-    /// Opens the terminal and types the command there, but leaves it to the person to run it.
     func openTerminal(with command: String = "") {
         show(.terminal(terminal))
         terminal.start()
         terminal.type(command)
     }
 
-    /// Opens the terminal when the query on the home page starts with `>`, and moves the rest of it there.
-    ///
     /// The view calls this once the search field shows the query. A query that changes while the field still reports
     /// it would leave the `>` in the field.
     func openTerminalIfRequested() {
@@ -580,13 +556,11 @@ extension LauncherModel {
 // MARK: - Saved commands
 
 extension LauncherModel {
-    /// Opens the page that saves a command, with the one that the person probably means.
     private func openNewSavedCommand(_ command: String = "") {
         show(.newSavedCommand)
         query = command
     }
 
-    /// Saves the command and shows it among the favorites, where it is only one key away.
     private func saveCommand(_ command: String) {
         savedCommands.add(command)
         let id = LauncherResult.savedCommand(command).id
@@ -625,7 +599,6 @@ extension LauncherModel {
         listingIDShowingPermissions = listingIDShowingPermissions == listing.id ? nil : listing.id
     }
 
-    /// Moves from the selected extension's row through its buttons and back. Returns whether the key was used.
     @discardableResult
     func moveExtensionButtonSelection(by offset: Int) -> Bool {
         let buttons = extensionButtons(of: selectedExtensionListing)
@@ -637,7 +610,6 @@ extension LauncherModel {
         return true
     }
 
-    /// The buttons in the order they appear on screen.
     private func extensionButtons(of listing: ExtensionManager.Listing?) -> [ExtensionButton] {
         guard let listing, !extensions.busyExtensionIDs.contains(listing.id) else { return [] }
         guard listing.isInstalled else { return [.permissions, .install] }
@@ -709,7 +681,6 @@ extension LauncherModel {
         rebuildResults()
     }
 
-    /// Shows permissions that are new to the person first, and installs once they confirm while seeing them.
     func installOrUpdate(_ listing: ExtensionManager.Listing) {
         guard !listing.isInstalled || extensions.isUpdateAvailable(for: listing.id) else { return }
         if listing.needsApproval, listingIDShowingPermissions != listing.id {

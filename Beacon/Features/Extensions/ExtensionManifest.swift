@@ -1,11 +1,8 @@
 import Foundation
 
 nonisolated struct ExtensionIcon: Codable, Hashable, Sendable {
-    /// Bundle identifier of an application whose icon is shown.
     var app: String?
-    /// Path of a file or folder whose Finder icon is shown.
     var file: String?
-    /// Name of an SF Symbol.
     var symbol: String?
 }
 
@@ -62,7 +59,6 @@ nonisolated struct ExtensionCatalog: Decodable, Sendable {
         let version: String
         var icon: ExtensionIcon?
         var permissions: ExtensionPermissions?
-        /// SHA-256 digests, in lowercase hexadecimal, of the files that were reviewed.
         var sha256: Digests?
     }
 

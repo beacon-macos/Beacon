@@ -1,10 +1,3 @@
-//
-//  BeaconUITests.swift
-//  BeaconUITests
-//
-//  Created by Denys Yazan on 22.08.2026.
-//
-
 import AppKit
 import XCTest
 
@@ -215,7 +208,6 @@ final class BeaconUITests: XCTestCase {
         app.typeText("echo $((40 + 2))\r")
         waitForText("\n42\n", in: screen)
 
-        // The shell keeps running while other results are shown.
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(app.buttons["terminalChip"].waitForNonExistence(timeout: 2))
         XCTAssertTrue(searchField.waitForExistence(timeout: 2))
@@ -317,7 +309,6 @@ final class BeaconUITests: XCTestCase {
         searchField.typeKey(.leftArrow, modifierFlags: [])
         XCTAssertFalse(permissionsButton.isSelected)
 
-        // Back on the row, the arrows move through the query again.
         searchField.typeKey(.leftArrow, modifierFlags: [])
         searchField.typeKey(.rightArrow, modifierFlags: [])
         XCTAssertFalse(permissionsButton.isSelected)
@@ -335,7 +326,6 @@ final class BeaconUITests: XCTestCase {
         return app
     }
 
-    /// Installs an extension with two commands whose items never open anything.
     private func fixtureExtensionsDirectory() throws -> URL {
         let directory = FileManager.default.temporaryDirectory
             .appending(path: "BeaconUITests-\(UUID().uuidString)", directoryHint: .isDirectory)

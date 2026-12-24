@@ -1,9 +1,6 @@
 import AppKit
 import SwiftUI
 
-// Pieces that every row of the launcher is built from.
-
-/// A single line with the title first and the detail in the space that is left.
 struct RowText: View {
     let title: String
     var note: String?
@@ -34,7 +31,6 @@ struct RowText: View {
     }
 }
 
-/// Full-width row with an accent bar on its leading edge while it is selected.
 struct RowChrome: ViewModifier {
     let isSelected: Bool
     let scheme: ColorScheme

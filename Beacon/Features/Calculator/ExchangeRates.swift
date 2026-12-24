@@ -5,7 +5,6 @@ final class ExchangeRates {
     nonisolated struct Snapshot: Codable, Equatable, Sendable {
         let date: String
         let downloadDate: Date
-        /// Units of each currency per US dollar.
         let rates: [String: Double]
     }
 

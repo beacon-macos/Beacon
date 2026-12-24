@@ -2,10 +2,6 @@ import CryptoKit
 import Foundation
 import Observation
 
-/// Installs extensions from the Beacon extension repository and keeps track of the installed ones.
-///
-/// The repository contains a `catalog.json` file and an `extensions` folder with one folder per extension,
-/// named after the extension identifier, that holds its `manifest.json` and script.
 @MainActor
 @Observable
 final class ExtensionManager {
@@ -28,16 +24,12 @@ final class ExtensionManager {
         let version: String
         let icon: ExtensionIcon?
         let isInstalled: Bool
-        /// What the installed version may do, or what the version in the catalog may do if it can be installed.
         let permissions: ExtensionPermissions
-        /// The permissions that an available update asks for and the installed version does not have.
         var addedPermissions: Set<String> = []
 
-        /// Whether the person has to see the permissions before this version is installed.
         var needsApproval: Bool { !isInstalled || !addedPermissions.isEmpty }
     }
 
-    /// Extensions are a few kilobytes; anything this large is not one.
     private nonisolated static let maximumDownloadSize = 1_000_000
 
     nonisolated static let repositoryName = "dhkey/extensions"

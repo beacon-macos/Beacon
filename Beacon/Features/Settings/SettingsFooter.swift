@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// The keys that work on the current selection.
 struct SettingsFooter: View {
     let model: SettingsModel
 

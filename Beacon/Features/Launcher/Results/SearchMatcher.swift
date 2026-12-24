@@ -1,12 +1,9 @@
 import Foundation
 
-/// How well a result matches what the person typed. A better kind of match always comes first.
 nonisolated struct SearchMatch: Comparable {
     /// From the worst to the best.
     enum Kind: Int {
-        /// The letters of the query are in the title in the same order, with others between them.
         case scatteredLetters
-        /// Every word of the query is somewhere in the title or the subtitle.
         case words
         case substring
         /// A word of the title starts with the query, or the query is the first letters of the title's words.
@@ -16,7 +13,6 @@ nonisolated struct SearchMatch: Comparable {
     }
 
     let kind: Kind
-    /// Compares matches of the same kind. The higher one is better.
     var closeness = 0
 
     static func < (lhs: SearchMatch, rhs: SearchMatch) -> Bool {
@@ -24,7 +20,6 @@ nonisolated struct SearchMatch: Comparable {
     }
 }
 
-/// Compares what the person typed with result titles and subtitles, ignoring case and diacritics.
 nonisolated enum SearchMatcher {
     static func normalized(_ value: String) -> String {
         value.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
@@ -32,7 +27,6 @@ nonisolated enum SearchMatcher {
             .lowercased()
     }
 
-    /// Returns the best match of a normalized, non-empty query, or `nil` without one.
     static func match(query: String, title: String, subtitle: String = "") -> SearchMatch? {
         let normalizedTitle = normalized(title)
         if normalizedTitle == query { return SearchMatch(kind: .exact) }
@@ -57,14 +51,12 @@ nonisolated enum SearchMatcher {
             .map { SearchMatch(kind: .scatteredLetters, closeness: $0) }
     }
 
-    /// The position of the first word from which the title continues with the query. Initials count as the first word.
     private static func indexOfWord(startingWith query: String, in title: String) -> Int? {
         let wordStarts = wordStarts(in: title)
         if normalized(String(wordStarts.map { title[$0] })).hasPrefix(query) { return 0 }
         return wordStarts.firstIndex { normalized(String(title[$0...])).hasPrefix(query) }
     }
 
-    /// Words start after spaces and punctuation, and at capital letters inside names such as “DuckDuckGo”.
     private static func wordStarts(in title: String) -> [String.Index] {
         var previous: Character?
         return title.indices.filter { index in
@@ -76,7 +68,6 @@ nonisolated enum SearchMatcher {
         }
     }
 
-    /// Letters that follow each other count more. Returns `nil` when some letters are missing.
     private static func scatteredLettersCloseness(of query: String, in title: String) -> Int? {
         var queryIndex = query.startIndex
         var closeness = 0
@@ -95,7 +86,6 @@ nonisolated enum SearchMatcher {
 extension SearchMatcher {
     private typealias RankedResult = (index: Int, result: LauncherResult, match: SearchMatch)
 
-    /// The results that match the normalized query, best first. Ties are in alphabetical order.
     @MainActor static func bestMatches(in results: [LauncherResult], for query: String) -> [LauncherResult] {
         matches(in: results, for: query)
             .sorted { lhs, rhs in
@@ -106,7 +96,6 @@ extension SearchMatcher {
             .map(\.result)
     }
 
-    /// Like `bestMatches`, but keeps the original order for ties and when nothing is typed.
     @MainActor static func filtered(_ results: [LauncherResult], by query: String) -> [LauncherResult] {
         guard !query.isEmpty else { return results }
         return matches(in: results, for: query)

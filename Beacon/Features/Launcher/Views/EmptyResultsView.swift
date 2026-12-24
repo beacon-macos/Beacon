@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Explains why there is nothing to show and offers a way out when there is one.
 struct EmptyResultsView: View {
     let model: LauncherModel
     let scheme: ColorScheme

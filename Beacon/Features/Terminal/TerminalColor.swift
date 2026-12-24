@@ -11,7 +11,6 @@ extension TerminalScreen.Color {
         BeaconColor(light: 0x2E8C9F, dark: 0x87CBD6), BeaconColor(light: 0xD0D3D9, dark: 0xFFFFFF)
     ].map(\.dynamicNSColor)
 
-    /// The 256 colors are those of xterm, except for the first 16.
     var nsColor: NSColor {
         switch self {
         case .rgb(let value):

@@ -6,7 +6,6 @@ struct IndexedApplication: Identifiable {
     let name: String
     let url: URL
     let modificationDate: Date?
-    /// `nil` until the icon is loaded.
     var icon: NSImage?
 
     init(_ application: InstalledApplication, icon: NSImage?) {
@@ -18,12 +17,10 @@ struct IndexedApplication: Identifiable {
     }
 }
 
-/// Keeps the list of installed applications that the launcher searches.
 @MainActor
 @Observable
 final class ApplicationIndex {
     private(set) var applications: [IndexedApplication] = []
-    /// Whether the first search for applications is still running. Later refreshes keep the known ones available.
     private(set) var isIndexing = false
 
     @ObservationIgnored var onChange: (() -> Void)?
@@ -42,7 +39,6 @@ final class ApplicationIndex {
         self.loadIcon = loadIcon
     }
 
-    /// Finds installed, updated, and removed applications. Cheap enough to run whenever the launcher appears.
     func refresh() {
         guard !isRefreshing else { return }
         isRefreshing = true
@@ -58,14 +54,12 @@ final class ApplicationIndex {
         }
     }
 
-    /// Forgets a deleted application without waiting for the next refresh.
     func remove(_ url: URL) {
         let id = InstalledApplication(url: url).id
         applications.removeAll { $0.id == id }
         onChange?()
     }
 
-    /// Makes the applications searchable before their icons load, and returns the ones that need a new icon.
     private func update(with installed: [InstalledApplication]) -> [InstalledApplication] {
         let known = Dictionary(uniqueKeysWithValues: applications.map { ($0.id, $0) })
         let currentIconStyle = ApplicationIcon.systemStyle()

@@ -1,8 +1,6 @@
 import Foundation
 import Synchronization
 
-/// Draws what a program writes on a screen, and passes the screen to the main actor at most every few milliseconds,
-/// however fast the program writes.
 nonisolated final class TerminalScreenPublisher: Sendable {
     private struct State {
         var screen: TerminalScreen
@@ -19,7 +17,6 @@ nonisolated final class TerminalScreenPublisher: Sendable {
         self.onUpdate = onUpdate
     }
 
-    /// Returns what the terminal answers when the program asks it something.
     func append(_ data: Data) -> Data {
         change { screen in
             screen.append(data)

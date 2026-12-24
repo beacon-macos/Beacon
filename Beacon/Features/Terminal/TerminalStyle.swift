@@ -1,6 +1,5 @@
 nonisolated extension TerminalScreen {
     enum Color: Hashable, Sendable {
-        /// One of 256 colors, of which the first 16 belong to the theme.
         case indexed(UInt8)
         case rgb(UInt32)
     }
@@ -19,7 +18,6 @@ nonisolated extension TerminalScreen {
 }
 
 nonisolated extension TerminalScreen.Style {
-    /// Applies the values of the sequence that ends with `m`.
     mutating func apply(_ values: [[Int]]) {
         var index = 0
         while index < values.count {

@@ -1,10 +1,8 @@
 import AppKit
 
-/// The font and the size of a cell, from which follows how many of them fit on the page.
 enum TerminalMetrics {
     /// What the launcher's window has left between the search field and the footer.
     static let pageSize = CGSize(width: 720, height: 412)
-    /// The margin at the left and the right. It is half as high at the top and the bottom.
     static let inset: CGFloat = 14
     private static let fontSize: CGFloat = 12
     static let font = font(weight: .regular)

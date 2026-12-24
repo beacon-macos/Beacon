@@ -1,9 +1,7 @@
 import AppKit
 
-/// Draws the visible lines of the terminal with the selection and the cursor.
 struct TerminalRenderer {
     let viewport: TerminalViewport
-    /// Typed text that still waits for further keys.
     let markedText: String
     let hasKeyboard: Bool
     let bounds: NSRect
@@ -40,7 +38,7 @@ struct TerminalRenderer {
             .fill(using: .sourceOver)
     }
 
-    /// Draws cells with the same style together. Other letters than Latin ones may be wider, so each gets its own place.
+    /// Other letters than Latin ones may be wider, so each gets its own place.
     private func draw(_ cells: [TerminalScreen.Cell], inRow row: Int) {
         var start = 0
         while start < cells.count {
@@ -69,7 +67,6 @@ struct TerminalRenderer {
         text.draw(at: frame.origin, withAttributes: attributes(of: style, color: foregroundColor(of: style)))
     }
 
-    /// A block, or only its outline while another view has the keyboard. Text that is being composed covers it.
     private func drawCursor() {
         guard screen.isCursorVisible else { return }
         let cell = screen.rows[screen.cursor.row][screen.cursor.column]

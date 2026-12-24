@@ -1,20 +1,14 @@
 import Foundation
 import Observation
 
-/// The shell of the terminal page. It starts when the page opens for the first time and keeps running while the
-/// launcher is hidden, until the person exits it or Beacon quits.
 @MainActor
 @Observable
 final class TerminalSession {
     private(set) var screen: TerminalScreen
-    /// The current directory of the shell.
     private(set) var directory: URL
-    /// The program that runs in the shell, or `nil` while the shell waits for a command.
     private(set) var programName: String?
 
-    /// A program ended, and the shell waits for a command again.
     @ObservationIgnored var onProgramEnd: (() -> Void)?
-    /// The shell ended, with a message when it could not be used.
     @ObservationIgnored var onEnd: ((String?) -> Void)?
 
     @ObservationIgnored private let homeDirectory: URL
@@ -24,7 +18,6 @@ final class TerminalSession {
     @ObservationIgnored private var publisher: TerminalScreenPublisher?
     @ObservationIgnored private var startDate = Date.distantPast
     @ObservationIgnored private var statusCheck: Task<Void, Never>?
-    /// The program that was asked to stop, which is not asked a second time.
     @ObservationIgnored private var stoppedGroup: pid_t?
     @ObservationIgnored private var commandReader = TerminalCommandReader()
 
@@ -44,7 +37,6 @@ final class TerminalSession {
         terminal != nil
     }
 
-    /// Whether the shell runs a program right now instead of waiting for a command.
     var isRunningProgram: Bool {
         terminal?.foregroundProgram != nil
     }
@@ -53,7 +45,6 @@ final class TerminalSession {
         shell.url.lastPathComponent
     }
 
-    /// The path of the current directory with `~` for the home directory.
     var directoryPath: String {
         let path = directory.path
         let homePath = homeDirectory.path
@@ -65,12 +56,10 @@ final class TerminalSession {
         directoryPath == "~" ? "~" : directory.lastPathComponent
     }
 
-    /// The command that is being typed or ran last, as far as the screen tells, or an empty string.
     var recentCommand: String {
         commandReader.command(on: screen)
     }
 
-    /// Starts the shell unless it runs already.
     func start() {
         guard terminal == nil else { return }
         screen = TerminalScreen(size: size)
@@ -110,7 +99,6 @@ final class TerminalSession {
         }
     }
 
-    /// Passes typed text or keys to the shell or the program that runs in it.
     func send(_ input: String) {
         if !isRunningProgram {
             commandReader.willSend(input, on: screen)
@@ -118,13 +106,12 @@ final class TerminalSession {
         terminal?.write(Data(input.utf8))
     }
 
-    /// Types a command for the person to complete or run. A program that runs would take it for something else.
+    /// A program that runs would take the command for something else.
     func type(_ command: String) {
         guard !command.isEmpty, !isRunningProgram else { return }
         send(String(command.map { $0.isNewline ? " " : $0 }))
     }
 
-    /// Runs a command in place of what is typed already, and starts the shell if necessary.
     func run(_ command: String) {
         guard !isRunningProgram else { return }
         if isRunning {
@@ -137,21 +124,18 @@ final class TerminalSession {
         send(String(ControlCharacter.returnKey))
     }
 
-    /// Asks the running program to end. Trying again ends it without asking.
     func stopProgram() {
         guard let group = terminal?.foregroundProgram else { return }
         terminal?.send(signal: group == stoppedGroup ? SIGKILL : SIGTERM, toGroup: group)
         stoppedGroup = group
     }
 
-    /// Clears the screen and what has scrolled off it, but keeps the command that is being typed.
     func clear() {
         guard !isRunningProgram else { return }
         publisher?.clearScrollback()
         send(String(ControlCharacter.clearScreen))
     }
 
-    /// Tells the shell that its terminal is gone, as closing a terminal window does.
     func hangUp() {
         terminal?.hangUp()
     }

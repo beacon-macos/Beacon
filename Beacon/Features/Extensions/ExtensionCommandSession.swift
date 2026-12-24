@@ -1,6 +1,5 @@
 import AppKit
 
-/// A running extension command whose items are shown in place of the regular results.
 struct ExtensionCommandSession: Identifiable {
     let id = UUID()
     let extensionName: String

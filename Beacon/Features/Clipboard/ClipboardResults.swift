@@ -1,6 +1,5 @@
 import AppKit
 
-/// Turns copied texts into launcher results with the icon of the application they came from.
 @MainActor
 final class ClipboardResults {
     private let workspace: Workspace

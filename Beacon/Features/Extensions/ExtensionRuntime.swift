@@ -1,13 +1,7 @@
 import Foundation
 import JavaScriptCore
 
-/// Runs extension scripts in an isolated JavaScriptCore context.
-///
-/// A script registers command handlers with `beacon.registerCommand(id, handler)`. A handler returns an
-/// array of items that Beacon shows in the launcher. Each run uses a fresh context, so scripts cannot keep
-/// state between runs. `ExtensionAccess` limits what the script can read and what its items can open.
 nonisolated enum ExtensionRuntime {
-    /// Limits that keep a broken or hostile script from hanging Beacon.
     struct Limits {
         var seconds = 5.0
         var fileSize = 16_000_000
@@ -145,7 +139,6 @@ nonisolated enum ExtensionRuntime {
         context.setObject(console, forKeyedSubscript: "console" as NSString)
     }
 
-    /// Turns a Swift error into a JavaScript exception that the script can catch.
     private static func throwingToScript(_ body: () throws -> Any) -> Any {
         do {
             return try body()

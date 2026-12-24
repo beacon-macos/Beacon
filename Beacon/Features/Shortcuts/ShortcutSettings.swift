@@ -1,7 +1,6 @@
 import Foundation
 import Observation
 
-/// The saved global shortcut and the problem, if any, that keeps it from working.
 @MainActor
 @Observable
 final class ShortcutSettings {

@@ -6,7 +6,6 @@ import SwiftUI
 final class SettingsWindowController: NSWindowController {
     private let model: SettingsModel
 
-    /// `makeContent` receives the action that closes the window.
     init(makeContent: (_ onClose: @escaping () -> Void) -> SettingsView) {
         let window = SettingsWindow(
             contentRect: .zero,
@@ -47,7 +46,6 @@ final class SettingsWindowController: NSWindowController {
 
 /// Borderless windows ignore the keyboard and ⌘W by default.
 private final class SettingsWindow: NSWindow {
-    /// Returns whether it handled the key.
     var onKeyDown: ((NSEvent) -> Bool)?
 
     private var isRecordingShortcut: Bool {

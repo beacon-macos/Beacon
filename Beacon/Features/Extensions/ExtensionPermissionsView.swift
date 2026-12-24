@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// What an extension may read and open, shown below its row on the Extensions page. Asks for a confirmation when
-/// the extension cannot be installed without one.
 struct ExtensionPermissionsView: View {
     let listing: ExtensionManager.Listing
     let isInstallSelected: Bool

@@ -1,7 +1,6 @@
 import Foundation
 
 extension LauncherResult {
-    /// Opens the terminal page, where it is the only result and provides the options.
     static let terminal = LauncherResult(
         id: LauncherResultID.terminal,
         title: "Quick Terminal",
@@ -12,7 +11,6 @@ extension LauncherResult {
     )
 }
 
-/// The options of the terminal page.
 enum TerminalResults {
     private static let terminalBundleIdentifier = "com.apple.Terminal"
 

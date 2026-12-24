@@ -3,7 +3,6 @@ import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
 
-/// Registers the shortcut that opens Beacon from any application.
 @MainActor
 final class GlobalHotKeyManager {
     var onPressed: (() -> Void)?
@@ -42,7 +41,6 @@ final class GlobalHotKeyManager {
         if let eventHandler { RemoveEventHandler(eventHandler) }
     }
 
-    /// Returns a human-readable error when macOS refuses the shortcut.
     func register(shortcut: KeyboardShortcut) -> String? {
         removeShortcutRegistration()
 

@@ -1,7 +1,6 @@
 import Foundation
 import SQLite3
 
-/// Reads SQLite databases without ever opening them for writing.
 nonisolated enum SQLiteReader {
     struct Failure: LocalizedError {
         let errorDescription: String?

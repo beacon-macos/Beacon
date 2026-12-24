@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// The options of the selected result, above the footer. A click next to them closes them.
 struct ResultOptionsView: View {
     let menu: ResultOptionsMenu
     let scheme: ColorScheme

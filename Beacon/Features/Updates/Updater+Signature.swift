@@ -12,7 +12,6 @@ extension Updater {
         "OSk5Rqqzcarv9/16NEDJAQnjFrICv7onX9Dvs5pvWxM="
     ]
 
-    /// Checks the contents of a `.sig` file, a Base64 Ed25519 signature, against the exact bytes of the archive.
     nonisolated static func verify(_ archive: Data, signature: Data, publicKeys: [String]) throws {
         let text = String(decoding: signature, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         guard let signature = Data(base64Encoded: text) else { throw UpdateError.invalidReleaseSignature }

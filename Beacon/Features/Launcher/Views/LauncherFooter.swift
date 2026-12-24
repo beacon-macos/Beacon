@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// The keys that work on the open page, and the settings button.
 struct LauncherFooter: View {
     @State private var isSettingsButtonHovered = false
     let model: LauncherModel

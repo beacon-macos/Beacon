@@ -1,13 +1,11 @@
 import AppKit
 import SwiftUI
 
-/// An extension on the Extensions page, with buttons to show its permissions and to install, update, and uninstall it.
 struct ExtensionListingRow: View {
     let listing: ExtensionManager.Listing
     let icon: NSImage?
     let symbolName: String
     let isSelected: Bool
-    /// The button that Return presses, or `nil` when it acts on the row.
     let selectedButton: ExtensionButton?
     let isBusy: Bool
     let isUpdateAvailable: Bool
@@ -36,7 +34,6 @@ struct ExtensionListingRow: View {
                 }
                 permissionsButton
                     .modifier(ButtonSelection(isSelected: selectedButton == .permissions, scheme: scheme))
-                // The permissions have the button themselves while they wait for a confirmation.
                 let isConfirming = isShowingPermissions && listing.needsApproval
                 if isUpdateAvailable, !isConfirming {
                     Button("Update", action: onInstall)
@@ -66,7 +63,6 @@ struct ExtensionListingRow: View {
         .accessibilityIdentifier("extensionListing")
     }
 
-    /// Says so when the update asks for more than the installed version, because that is easy to miss.
     private var permissionsButton: some View {
         let asksForMore = !listing.addedPermissions.isEmpty
         let color = if selectedButton == .permissions {
@@ -90,7 +86,6 @@ struct ExtensionListingRow: View {
     }
 }
 
-/// Fills the button that the arrow keys have reached.
 private struct ButtonSelection: ViewModifier {
     let isSelected: Bool
     let scheme: ColorScheme

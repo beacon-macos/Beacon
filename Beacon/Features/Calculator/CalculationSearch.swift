@@ -1,9 +1,7 @@
 import Foundation
 
-/// Answers arithmetic and currency conversions typed into the launcher.
 @MainActor
 final class CalculationSearch {
-    /// Called when an answer may have changed because currency names or exchange rates finished loading.
     var onChange: (() -> Void)?
 
     private let exchangeRates: ExchangeRates

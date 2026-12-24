@@ -1,12 +1,10 @@
 import Darwin
 import Foundation
 
-/// The shell that the terminal page runs, and the environment it starts with.
 nonisolated struct TerminalShell {
     let url: URL
     let environment: [String: String]
 
-    /// The shell that is set for the person's account.
     static var login: TerminalShell {
         let path = getpwuid(getuid()).flatMap { $0.pointee.pw_shell }.map { String(cString: $0) }
         let url = usableURL(forShellPath: path)

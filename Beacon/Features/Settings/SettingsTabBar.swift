@@ -32,7 +32,6 @@ private struct TabButton: View {
     @State private var isHovered = false
     let title: String
     let isOpen: Bool
-    /// Whether the arrow keys move through the tabs rather than the controls below them.
     let hasKeyboardSelection: Bool
     let scheme: ColorScheme
     let action: () -> Void

@@ -1,11 +1,8 @@
-/// What the screen has to know about single characters.
 nonisolated enum TerminalCharacters {
-    /// The line drawing characters of the VT100, which programs draw borders with.
     static let lineDrawing: [Unicode.Scalar: Character] = Dictionary(
         uniqueKeysWithValues: zip("`afgjklmnopqrstuvwxyz{|}~".unicodeScalars, "◆▒°±┘┐┌└┼⎺⎻─⎼⎽├┤┴┬│≤≥π≠£·")
     )
 
-    /// The number of cells a character takes: 0 when it changes the one before it, and 2 for East Asian ones and emoji.
     static func width(of scalar: Unicode.Scalar) -> Int {
         let value = scalar.value
         if value < 0x300 { return 1 }

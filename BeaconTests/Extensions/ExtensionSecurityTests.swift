@@ -3,7 +3,6 @@ import SQLite3
 import Testing
 @testable import Beacon
 
-/// Attacks that a malicious extension could try.
 struct ExtensionSecurityTests {
     // MARK: - Permissions
 
@@ -238,7 +237,6 @@ struct ExtensionSecurityTests {
         )
     }
 
-    /// The value of a script expression, or the message of the error it throws.
     private func evaluate(
         _ expression: String,
         home: URL,

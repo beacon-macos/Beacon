@@ -1,7 +1,6 @@
 import Foundation
 
 extension LauncherResult {
-    /// Offers the available update, or a command that checks for one.
     static func update(from updater: Updater) -> LauncherResult {
         guard let release = updater.release else {
             return LauncherResult(

@@ -1,7 +1,6 @@
 import Foundation
 
 extension LauncherResult {
-    /// Opens the page that saves a command.
     static let newSavedCommand = LauncherResult(
         id: LauncherResultID.newSavedCommand,
         title: "Save Terminal Command",
@@ -24,7 +23,6 @@ extension LauncherResult {
 }
 
 enum SavedCommandResults {
-    /// The only result of the page that saves a command, or none until there is something to save.
     static func saving(_ query: String) -> [LauncherResult] {
         let command = query.split(whereSeparator: \.isNewline).joined(separator: " ")
             .trimmingCharacters(in: .whitespaces)

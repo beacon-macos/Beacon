@@ -1,19 +1,15 @@
 import AppKit
 
-/// What the launcher shows below the search field.
 enum LauncherPage {
-    /// Favorites, or matches for the query.
     case home
     case extensionCommand(ExtensionCommandSession)
     case extensions
     case clipboardHistory
     case terminal(TerminalSession)
-    /// The search field has the command to save.
     case newSavedCommand
 }
 
 extension LauncherPage {
-    /// The chip that names an open page and leads back to all results.
     struct Chip {
         let title: String
         var icon: NSImage?

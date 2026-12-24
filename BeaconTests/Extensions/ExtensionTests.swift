@@ -396,7 +396,6 @@ struct ExtensionTests {
         #expect(manager.busyExtensionIDs.isEmpty)
         #expect(manager.installedExtension(withID: "test")?.manifest.version == "1.0.0")
 
-        // The button to confirm is below the row, after its other buttons.
         model.moveExtensionButtonSelection(by: 1)
         model.moveExtensionButtonSelection(by: 1)
         #expect(model.selectedExtensionButton == .uninstall)
@@ -570,7 +569,6 @@ struct ExtensionTests {
 
     private static let access = ExtensionAccess(permissions: permissions)
 
-    /// Lets the script read the files of `home`, as if it were one of the folders the extension declared.
     private static func access(home: URL) -> ExtensionAccess {
         ExtensionAccess(permissions: ExtensionPermissions(read: ["~"]), homeDirectory: home)
     }

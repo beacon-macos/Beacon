@@ -64,13 +64,11 @@ struct SavedCommandTests {
         let terminal = TerminalSession.isolated(shell: shell)
         let model = LauncherModel(defaults: isolatedDefaults(named: "\(#function)\(shell)"), terminal: terminal)
         defer { terminal.hangUp() }
-        // The shell starts only now.
         save("echo \"it's  $((40 + 2))\"", in: model)
         model.runSelected()
         #expect(model.isShowingTerminal)
         try await waitUntil { terminal.text.hasSuffix("\nit's  42\n$") }
 
-        // What is typed already must not become a part of the command.
         terminal.send("rm -rf")
         try await waitUntil { terminal.text.hasSuffix("$ rm -rf") }
         model.goBack()
@@ -107,7 +105,6 @@ struct SavedCommandTests {
         terminal.send("\r")
         try await waitUntil { terminal.text.hasSuffix("\none\n$") }
 
-        // A program's input is not a command.
         terminal.send("cat\r")
         try await waitUntil { terminal.programName == "cat" }
         terminal.send("input\r")
