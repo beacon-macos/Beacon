@@ -4,10 +4,11 @@ import SwiftUI
 
 /// The terminal page: the screen of the shell, which gets nearly every key.
 struct TerminalView: View {
+    let session: TerminalSession
     let model: LauncherModel
 
     var body: some View {
-        TerminalScreenView(screen: model.terminal.screen, onInput: model.terminal.send, onLauncherKey: performLauncherKey)
+        TerminalScreenView(screen: session.screen, onInput: session.send, onLauncherKey: performLauncherKey)
     }
 
     /// The launcher keeps ⌘K and the keys for the options it shows. Escape goes back while the shell waits for a
@@ -20,7 +21,7 @@ struct TerminalView: View {
         }
         let isEscape = event.keyCode == UInt16(kVK_Escape)
         guard model.optionsMenu != nil else {
-            guard isEscape, !model.terminal.isRunningProgram else { return false }
+            guard isEscape, !session.isRunningProgram else { return false }
             model.goBack()
             return true
         }

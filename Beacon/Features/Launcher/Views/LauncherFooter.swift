@@ -17,7 +17,7 @@ struct LauncherFooter: View {
                     KeyHint("⌘", "K", action: "options", scheme: scheme)
                 }
                 // A program that runs in the terminal gets Escape.
-                if model.isShowingPage, !model.isShowingTerminal || model.terminal.programName == nil {
+                if model.isShowingPage, model.terminalSession?.programName == nil {
                     KeyHint("esc", action: model.listingIDShowingPermissions == nil ? "back" : "close", scheme: scheme)
                 }
             }

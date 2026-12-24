@@ -43,6 +43,10 @@ struct TerminalScreenTests {
         let all = (TerminalScreen.Position(), TerminalScreen.Position(row: 3, column: 10))
         #expect(screen("0123456789abc\r\nd").text(from: all.0, to: all.1) == "0123456789abc\nd\n")
         #expect(screen("0123456789\r\nabc").text(from: all.0, to: all.1) == "0123456789\nabc\n\n")
+        // Lines that are gone have no text.
+        var cleared = screen("1\r\n2\r\n3\r\n4\r\n5\r\n6")
+        cleared.append(Data("\u{1B}[3J".utf8))
+        #expect(cleared.text(from: .init(), to: .init(row: 1, column: 10)) == "")
         #expect(screen("a漢b").text(from: .init(row: 0, column: 1), to: .init(row: 0, column: 3)) == "漢")
     }
 

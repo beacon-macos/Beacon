@@ -25,7 +25,7 @@ The code is organized in vertical slices: everything a feature needs, from its l
 - `Beacon/Features/Applications/`: finding and indexing installed applications
 - `Beacon/Features/Calculator/`: arithmetic, currency conversion, and exchange rates
 - `Beacon/Features/Clipboard/`: recording, skipping private items, and saving the clipboard history
-- `Beacon/Features/Terminal/`: the person's shell on the launcher's terminal page: its process in a pseudo-terminal, the emulator that turns its output into a screen (`TerminalScreen`), and the view that draws it and sends keys; extensions must never reach it
+- `Beacon/Features/Terminal/`: the person's shell on the launcher's terminal page: its process in a pseudo-terminal, the parser and the screen that its output changes (`TerminalParser`, `TerminalScreen`), the visible and selected lines (`TerminalViewport`), and the view that draws them and sends keys; extensions must never reach it
 - `Beacon/Features/Extensions/`: extension manifests, installing from `dhkey/extensions`, the JavaScriptCore runtime with its host API, and the permissions that limit what extensions read and open
 - `Beacon/Features/Shortcuts/`: the global shortcut, its registration, and its recorder
 - `Beacon/Features/Appearance/`: the theme and its picker

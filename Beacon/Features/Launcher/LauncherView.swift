@@ -51,8 +51,8 @@ struct LauncherView: View {
 
     private var results: some View {
         Group {
-            if model.isShowingTerminal {
-                TerminalView(model: model)
+            if let session = model.terminalSession {
+                TerminalView(session: session, model: model)
             } else if model.results.isEmpty {
                 EmptyResultsView(model: model, scheme: scheme)
             } else {

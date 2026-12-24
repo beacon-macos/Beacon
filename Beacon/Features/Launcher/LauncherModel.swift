@@ -40,7 +40,7 @@ final class LauncherModel {
     let applications: ApplicationIndex
     let extensions: ExtensionManager
     let clipboardHistory: ClipboardHistory
-    let terminal: TerminalSession
+    private let terminal: TerminalSession
     let updater: Updater
     private let favorites: FavoritesStore
     private let calculations: CalculationSearch
@@ -107,9 +107,14 @@ extension LauncherModel {
         return false
     }
 
+    /// The shell on the open page, or `nil` while another page is open.
+    var terminalSession: TerminalSession? {
+        if case .terminal(let session) = page { return session }
+        return nil
+    }
+
     var isShowingTerminal: Bool {
-        if case .terminal = page { return true }
-        return false
+        terminalSession != nil
     }
 
     var commandSession: ExtensionCommandSession? {
@@ -375,7 +380,7 @@ extension LauncherModel {
         case .clipboardEntry(let entry):
             ClipboardResults.options(for: entry)
         case .terminal:
-            isShowingTerminal ? TerminalResults.options(for: terminal) : favorite
+            terminalSession.map(TerminalResults.options) ?? favorite
         case .settings, .extensions, .clipboardHistory, .copy, .reloadExchangeRates, .checkForUpdates, .update:
             favorite
         }
@@ -401,9 +406,9 @@ extension LauncherModel {
         case .leaveTerminal:
             show(.home)
         case .stopTerminalProgram:
-            terminal.stopProgram()
+            terminalSession?.stopProgram()
         case .clearTerminal:
-            terminal.clear()
+            terminalSession?.clear()
         case .moveToTrash(let url):
             moveToTrash(url, name: result.title)
         case .removeClipboardEntry(let entry):

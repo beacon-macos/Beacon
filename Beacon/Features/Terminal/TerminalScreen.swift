@@ -74,19 +74,7 @@ nonisolated struct TerminalScreen: Equatable, Sendable {
     private var lastCharacter: Character = " "
     private var reply = Data()
 
-    private enum ParserState: Equatable {
-        case text
-        case escape
-        case escapeIntermediate(UInt8)
-        case controlSequence
-        /// The text of an operating system command, a device control string, and similar, which is ignored.
-        case string
-        case stringEscape
-    }
-
-    private var parserState = ParserState.text
-    private var parameters: [UInt8] = []
-    private var pendingCharacter: [UInt8] = []
+    private var parser = TerminalParser()
 
     init(size: TerminalSize) {
         self.size = size
@@ -115,9 +103,9 @@ nonisolated struct TerminalScreen: Equatable, Sendable {
     /// The text between two positions whose rows are line numbers, without the one at `end`. Lines that were only
     /// broken because they were too long are joined again.
     func text(from start: Position, to end: Position) -> String {
-        guard start.row <= end.row else { return "" }
+        guard start.row <= end.row, end.row >= firstLineNumber else { return "" }
         var text = ""
-        for number in max(start.row, firstLineNumber)...max(end.row, firstLineNumber) {
+        for number in max(start.row, firstLineNumber)...end.row {
             let cells = cells(ofLine: number)
             let first = number == start.row ? min(start.column, cells.count) : 0
             let last = number == end.row ? min(end.column, cells.count) : cells.count
@@ -148,7 +136,8 @@ nonisolated struct TerminalScreen: Equatable, Sendable {
 
     mutating func append(_ data: Data) {
         for byte in data {
-            append(byte)
+            guard let event = parser.parse(byte) else { continue }
+            perform(event)
         }
     }
 
@@ -159,83 +148,24 @@ nonisolated struct TerminalScreen: Equatable, Sendable {
     }
 }
 
-// MARK: - Parsing
+// MARK: - Commands
 
 nonisolated extension TerminalScreen {
-    private mutating func append(_ byte: UInt8) {
-        switch parserState {
-        case .string:
-            if byte == 0x07 { parserState = .text }
-            if byte == 0x1B { parserState = .stringEscape }
-            return
-        case .stringEscape:
-            parserState = .text
-            if byte != UInt8(ascii: "\\") {
-                parserState = .escape
-                append(byte)
-            }
-            return
-        default:
-            break
-        }
-
-        // Control characters work even inside a sequence.
-        if byte < 0x20 || byte == 0x7F {
-            pendingCharacter.removeAll(keepingCapacity: true)
-            performControl(byte)
-            return
-        }
-
-        switch parserState {
-        case .text:
-            appendText(byte)
-        case .escape:
-            parserState = .text
-            performEscape(byte)
-        case .escapeIntermediate(let intermediate):
-            if (0x20...0x2F).contains(byte) { return }
-            parserState = .text
-            if intermediate == UInt8(ascii: "(") {
-                usesLineDrawing = byte == UInt8(ascii: "0")
-            } else if intermediate == UInt8(ascii: "#"), byte == UInt8(ascii: "8") {
-                rows = Array(repeating: Array(repeating: Cell(character: "E"), count: size.columns), count: size.rows)
-            }
-        case .controlSequence:
-            if (0x40...0x7E).contains(byte) {
-                parserState = .text
-                performControlSequence(byte)
-            } else if parameters.count < 256 {
-                parameters.append(byte)
-            }
-        case .string, .stringEscape:
-            break
+    private mutating func perform(_ event: TerminalParser.Event) {
+        switch event {
+        case .character(let scalar): put(scalar)
+        case .control(let byte): performControl(byte)
+        case .escape(let final, let intermediate): performEscape(final, intermediate: intermediate)
+        case .controlSequence(let sequence): performControlSequence(sequence)
         }
     }
 
-    private mutating func appendText(_ byte: UInt8) {
-        if byte < 0x80 {
-            pendingCharacter.removeAll(keepingCapacity: true)
-            let scalar = Unicode.Scalar(byte)
-            put(usesLineDrawing ? Self.lineDrawing[byte] ?? Character(scalar) : Character(scalar), width: 1)
-            return
-        }
-        if byte >= 0xC0 { pendingCharacter.removeAll(keepingCapacity: true) }
-        pendingCharacter.append(byte)
-        let length = switch pendingCharacter[0] {
-        case 0xF0...: 4
-        case 0xE0...: 3
-        case 0xC0...: 2
-        default: 1
-        }
-        guard pendingCharacter.count >= length else { return }
-        let text = String(decoding: pendingCharacter, as: UTF8.self)
-        pendingCharacter.removeAll(keepingCapacity: true)
-        guard let scalar = text.unicodeScalars.first else { return }
+    private mutating func put(_ scalar: Unicode.Scalar) {
         let width = Self.width(of: scalar)
         if width == 0 {
             combine(scalar)
         } else {
-            put(Character(scalar), width: width)
+            put(usesLineDrawing ? Self.lineDrawing[scalar] ?? Character(scalar) : Character(scalar), width: width)
         }
     }
 
@@ -251,89 +181,64 @@ nonisolated extension TerminalScreen {
         case 0x0D:
             cursor.column = 0
             isWrapPending = false
-        case 0x18, 0x1A:
-            parserState = .text
-        case 0x1B:
-            parserState = .escape
         default:
             break
         }
     }
 
-    private mutating func performEscape(_ byte: UInt8) {
-        switch byte {
-        case UInt8(ascii: "["):
-            parameters.removeAll(keepingCapacity: true)
-            parserState = .controlSequence
-        case UInt8(ascii: "]"), UInt8(ascii: "P"), UInt8(ascii: "X"), UInt8(ascii: "^"), UInt8(ascii: "_"):
-            parserState = .string
-        case 0x20...0x2F:
-            parserState = .escapeIntermediate(byte)
-        case UInt8(ascii: "7"):
+    private mutating func performEscape(_ final: Character, intermediate: Character?) {
+        switch (intermediate, final) {
+        case ("(", _):
+            usesLineDrawing = final == "0"
+        case ("#", "8"):
+            rows = Array(repeating: Array(repeating: Cell(character: "E"), count: size.columns), count: size.rows)
+        case (nil, "7"):
             savedCursor = currentCursor
-        case UInt8(ascii: "8"):
+        case (nil, "8"):
             restore(savedCursor)
-        case UInt8(ascii: "D"):
+        case (nil, "D"):
             lineFeed()
-        case UInt8(ascii: "E"):
+        case (nil, "E"):
             cursor.column = 0
             lineFeed()
-        case UInt8(ascii: "M"):
+        case (nil, "M"):
             isWrapPending = false
             if cursor.row == scrollTop {
                 scrollDown(from: scrollTop, by: 1)
             } else {
                 cursor.row = max(cursor.row - 1, 0)
             }
-        case UInt8(ascii: "c"):
-            var screen = TerminalScreen(size: size)
-            screen.scrollback = scrollback
-            screen.firstRowNumber = firstRowNumber
-            self = screen
+        case (nil, "c"):
+            reset()
         default:
             break
         }
     }
 
-    private mutating func performControlSequence(_ final: UInt8) {
-        let prefix = parameters.first.flatMap { (0x3C...0x3F).contains($0) ? $0 : nil }
-        let intermediates = parameters.filter { (0x20...0x2F).contains($0) }
-        let digits = parameters.dropFirst(prefix == nil ? 0 : 1).filter { !(0x20...0x2F).contains($0) }
-        // Values are separated by semicolons, and the parts of one value by colons.
-        let values = String(decoding: digits, as: UTF8.self)
-            .split(separator: ";", omittingEmptySubsequences: false)
-            .map { $0.split(separator: ":", omittingEmptySubsequences: false).map { min(Int($0) ?? 0, 65_535) } }
-
-        guard intermediates.isEmpty else {
-            if intermediates == [UInt8(ascii: "!")], final == UInt8(ascii: "p") { softReset() }
-            return
-        }
-        switch prefix {
-        case nil:
-            perform(final, values: values)
-        case UInt8(ascii: "?"):
-            if final == UInt8(ascii: "h") || final == UInt8(ascii: "l") {
-                for value in values {
-                    setPrivateMode(value.first ?? 0, isOn: final == UInt8(ascii: "h"))
-                }
-            } else if final == UInt8(ascii: "J") || final == UInt8(ascii: "K") {
-                perform(final, values: values)
+    private mutating func performControlSequence(_ sequence: TerminalParser.ControlSequence) {
+        switch (sequence.prefix, sequence.intermediates, sequence.final) {
+        case (nil, "", _):
+            performStandard(sequence)
+        case (nil, "!", "p"):
+            softReset()
+        case ("?", "", "h"), ("?", "", "l"):
+            for value in sequence.values {
+                setPrivateMode(value.first ?? 0, isOn: sequence.final == "h")
             }
-        case UInt8(ascii: ">"):
+        case ("?", "", "J"), ("?", "", "K"):
+            performStandard(sequence)
+        case (">", "", "c"):
             // Terminal answers the same, and programs then use only what both can do.
-            if final == UInt8(ascii: "c") { answer("\u{1B}[>1;95;0c") }
+            answer("\u{1B}[>1;95;0c")
         default:
             break
         }
     }
 
-    private mutating func perform(_ final: UInt8, values: [[Int]]) {
-        func value(_ index: Int) -> Int {
-            values.indices.contains(index) ? values[index].first ?? 0 : 0
-        }
-        let count = max(value(0), 1)
+    private mutating func performStandard(_ sequence: TerminalParser.ControlSequence) {
+        let count = max(sequence.value(0), 1)
 
-        switch Character(Unicode.Scalar(final)) {
+        switch sequence.final {
         case "@": shiftCells(by: count)
         case "A": moveVertically(by: -count)
         case "B", "e": moveVertically(by: count)
@@ -346,13 +251,13 @@ nonisolated extension TerminalScreen {
             moveVertically(by: -count)
             moveTo(column: 0)
         case "G", "`": moveTo(column: count - 1)
-        case "H", "f": moveTo(row: count - 1, column: max(value(1), 1) - 1)
+        case "H", "f": moveTo(row: count - 1, column: max(sequence.value(1), 1) - 1)
         case "I": for _ in 0..<min(count, size.columns) { performControl(0x09) }
-        case "J": eraseDisplay(value(0))
-        case "K": eraseLine(value(0))
+        case "J": eraseDisplay(sequence.value(0))
+        case "K": eraseLine(sequence.value(0))
         case "L", "M":
             guard (scrollTop...scrollBottom).contains(cursor.row) else { return }
-            if final == UInt8(ascii: "L") {
+            if sequence.final == "L" {
                 scrollDown(from: cursor.row, by: count)
             } else {
                 scrollUp(from: cursor.row, by: count)
@@ -371,16 +276,16 @@ nonisolated extension TerminalScreen {
         case "c": answer("\u{1B}[?1;2c")
         case "d": moveTo(row: count - 1, column: cursor.column)
         case "h", "l":
-            if values.contains([4]) { insertsCharacters = final == UInt8(ascii: "h") }
-        case "m": setStyle(values)
+            if sequence.values.contains([4]) { insertsCharacters = sequence.final == "h" }
+        case "m": setStyle(sequence.values)
         case "n":
-            if value(0) == 5 { answer("\u{1B}[0n") }
-            if value(0) == 6 {
+            if sequence.value(0) == 5 { answer("\u{1B}[0n") }
+            if sequence.value(0) == 6 {
                 let row = usesOriginMode ? cursor.row - scrollTop : cursor.row
                 answer("\u{1B}[\(row + 1);\(cursor.column + 1)R")
             }
         case "r":
-            let bottom = value(1) == 0 ? size.rows : min(value(1), size.rows)
+            let bottom = sequence.value(1) == 0 ? size.rows : min(sequence.value(1), size.rows)
             guard count < bottom else { return }
             scrollTop = count - 1
             scrollBottom = bottom - 1
@@ -429,6 +334,14 @@ nonisolated extension TerminalScreen {
         }
     }
 
+    /// Starts over, but older output stays there to look at.
+    private mutating func reset() {
+        var screen = TerminalScreen(size: size)
+        screen.scrollback = scrollback
+        screen.firstRowNumber = firstRowNumber
+        self = screen
+    }
+
     private mutating func softReset() {
         style = Style()
         scrollTop = 0
@@ -454,7 +367,6 @@ nonisolated extension TerminalScreen {
 
     private mutating func setStyle(_ values: [[Int]]) {
         var index = 0
-        let values = values.isEmpty ? [[0]] : values
         while index < values.count {
             let parts = values[index]
             let code = parts.first ?? 0
@@ -681,8 +593,8 @@ nonisolated extension TerminalScreen {
 
 nonisolated extension TerminalScreen {
     /// The line drawing characters of the VT100, which programs draw borders with.
-    private static let lineDrawing: [UInt8: Character] = Dictionary(
-        uniqueKeysWithValues: zip("`afgjklmnopqrstuvwxyz{|}~".utf8, "◆▒°±┘┐┌└┼⎺⎻─⎼⎽├┤┴┬│≤≥π≠£·")
+    private static let lineDrawing: [Unicode.Scalar: Character] = Dictionary(
+        uniqueKeysWithValues: zip("`afgjklmnopqrstuvwxyz{|}~".unicodeScalars, "◆▒°±┘┐┌└┼⎺⎻─⎼⎽├┤┴┬│≤≥π≠£·")
     )
 
     /// The number of cells a character takes: 0 when it changes the one before it, and 2 for East Asian ones and emoji.

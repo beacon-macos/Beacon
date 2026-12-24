@@ -50,21 +50,20 @@ enum TerminalMetrics {
     }
 }
 
+/// Draws the viewport and turns events into input for the program or changes of the viewport.
 final class TerminalScreenNSView: NSView {
     var onInput: ((String) -> Void)?
     var onLauncherKey: ((NSEvent) -> Bool)?
     var pasteboard = NSPasteboard.general
-    private var screen: TerminalScreen
+    private var viewport: TerminalViewport {
+        didSet { needsDisplay = true }
+    }
     private var scrollDistance: CGFloat = 0
-    /// The number of the line at the top while the person looks at older ones, or `nil` to follow the newest.
-    private var topLineNumber: Int?
-    /// Where the selection starts and ends. Rows are line numbers.
-    private var selection: (anchor: TerminalScreen.Position, head: TerminalScreen.Position)?
     /// Typed text that still waits for further keys, such as an accent for its letter.
     private var markedText = ""
 
     init(screen: TerminalScreen) {
-        self.screen = screen
+        viewport = TerminalViewport(screen: screen)
         super.init(frame: .zero)
         setAccessibilityElement(true)
         setAccessibilityRole(.textArea)
@@ -76,13 +75,12 @@ final class TerminalScreenNSView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    private var screen: TerminalScreen {
+        viewport.screen
+    }
+
     func show(_ screen: TerminalScreen) {
-        if screen.isAlternate != self.screen.isAlternate {
-            selection = nil
-            topLineNumber = nil
-        }
-        self.screen = screen
-        needsDisplay = true
+        viewport.update(to: screen)
     }
 
     override var isFlipped: Bool { true }
@@ -135,9 +133,7 @@ final class TerminalScreenNSView: NSView {
     }
 
     private func send(_ input: String) {
-        selection = nil
-        topLineNumber = nil
-        needsDisplay = true
+        viewport.reset()
         onInput?(input)
     }
 
@@ -156,24 +152,12 @@ final class TerminalScreenNSView: NSView {
 
     // MARK: - Scrolling
 
-    private var firstVisibleLineNumber: Int {
-        guard let topLineNumber, topLineNumber < screen.firstRowNumber else { return screen.firstRowNumber }
-        return max(topLineNumber, screen.firstLineNumber)
-    }
-
-    /// Scrolls towards older lines when `count` is negative.
-    private func scroll(by count: Int) {
-        let number = max(firstVisibleLineNumber + count, screen.firstLineNumber)
-        topLineNumber = number < screen.firstRowNumber ? number : nil
-        needsDisplay = true
-    }
-
     /// ⇧ with Page Up or Page Down scrolls here, because the shell gets these keys without it.
     private func scrolls(with event: NSEvent) -> Bool {
         guard !screen.isAlternate, event.modifierFlags.contains(.shift) else { return false }
         switch event.specialKey {
-        case .pageUp: scroll(by: 1 - screen.size.rows)
-        case .pageDown: scroll(by: screen.size.rows - 1)
+        case .pageUp: viewport.scroll(by: 1 - screen.size.rows)
+        case .pageDown: viewport.scroll(by: screen.size.rows - 1)
         default: return false
         }
         return true
@@ -188,7 +172,7 @@ final class TerminalScreenNSView: NSView {
         guard lineCount != 0 else { return }
         scrollDistance -= CGFloat(lineCount) * TerminalMetrics.cellSize.height
         guard screen.isAlternate else {
-            scroll(by: -lineCount)
+            viewport.scroll(by: -lineCount)
             return
         }
         let key = (screen.usesApplicationCursorKeys ? "\u{1B}O" : "\u{1B}[") + (lineCount > 0 ? "A" : "B")
@@ -199,83 +183,49 @@ final class TerminalScreenNSView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
-        let position = position(of: event, roundsColumn: event.clickCount == 1)
         switch event.clickCount {
-        case 1: selection = (position, position)
-        case 2: selection = word(at: position)
-        default:
-            selection = (.init(row: position.row, column: 0), .init(row: position.row, column: screen.size.columns))
+        case 1: viewport.startSelection(at: position(of: event, rounding: .toNearestOrAwayFromZero))
+        case 2: viewport.selectWord(at: position(of: event, rounding: .down))
+        default: viewport.selectLine(at: position(of: event, rounding: .down))
         }
-        needsDisplay = true
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard let anchor = selection?.anchor else { return }
         let y = convert(event.locationInWindow, from: nil).y
         if y < 0 || y > bounds.height {
-            scroll(by: y < 0 ? -1 : 1)
+            viewport.scroll(by: y < 0 ? -1 : 1)
         }
-        selection = (anchor, position(of: event, roundsColumn: true))
-        needsDisplay = true
+        viewport.extendSelection(to: position(of: event, rounding: .toNearestOrAwayFromZero))
     }
 
     @objc func copy(_ sender: Any?) {
-        guard let range = selectedRows else { return }
-        let text = screen.text(from: range.start, to: range.end)
-        guard !text.isEmpty else { return }
+        guard let text = viewport.selectedText else { return }
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
     }
 
     override func selectAll(_ sender: Any?) {
-        selection = (
-            .init(row: screen.firstLineNumber, column: 0),
-            .init(row: screen.firstRowNumber + screen.size.rows - 1, column: screen.size.columns)
-        )
-        needsDisplay = true
+        viewport.selectAll()
     }
 
-    /// The ends of the selection in reading order, or `nil` when nothing is selected.
-    private var selectedRows: (start: TerminalScreen.Position, end: TerminalScreen.Position)? {
-        guard let selection, selection.anchor != selection.head else { return nil }
-        let isForward = (selection.anchor.row, selection.anchor.column) < (selection.head.row, selection.head.column)
-        return isForward ? (selection.anchor, selection.head) : (selection.head, selection.anchor)
-    }
-
-    private func position(of event: NSEvent, roundsColumn: Bool) -> TerminalScreen.Position {
+    /// Rounding down finds the cell under the pointer, and rounding to the nearest finds the gap between two cells.
+    private func position(of event: NSEvent, rounding rule: FloatingPointRoundingRule) -> TerminalScreen.Position {
         let point = convert(event.locationInWindow, from: nil)
-        let row = Int(floor((point.y - TerminalMetrics.inset / 2) / TerminalMetrics.cellSize.height))
-        let column = (point.x - TerminalMetrics.inset) / TerminalMetrics.cellSize.width
-        return TerminalScreen.Position(
-            row: firstVisibleLineNumber + min(max(row, 0), screen.size.rows - 1),
-            column: min(max(Int(roundsColumn ? column.rounded() : floor(column)), 0), screen.size.columns)
+        let cell = TerminalMetrics.cellSize
+        return viewport.position(
+            row: Int(((point.y - TerminalMetrics.inset / 2) / cell.height).rounded(.down)),
+            column: Int(((point.x - TerminalMetrics.inset) / cell.width).rounded(rule))
         )
-    }
-
-    /// A path or an address counts as one word.
-    private func word(
-        at position: TerminalScreen.Position
-    ) -> (anchor: TerminalScreen.Position, head: TerminalScreen.Position) {
-        let cells = screen.cells(ofLine: position.row)
-        func isPartOfWord(_ column: Int) -> Bool {
-            guard cells.indices.contains(column) else { return false }
-            return cells[column].isCovered || !" \"'`()[]{}<>|;,".contains(cells[column].character)
-        }
-        var start = position.column
-        var end = position.column
-        while isPartOfWord(start - 1), isPartOfWord(position.column) { start -= 1 }
-        while isPartOfWord(end) { end += 1 }
-        return (.init(row: position.row, column: start), .init(row: position.row, column: end))
     }
 
     // MARK: - Drawing
 
     override func draw(_ dirtyRect: NSRect) {
         for row in 0..<screen.size.rows {
-            draw(screen.cells(ofLine: firstVisibleLineNumber + row), inRow: row)
+            draw(viewport.cells(inRow: row), inRow: row)
         }
         drawSelection()
-        if firstVisibleLineNumber == screen.firstRowNumber {
+        if viewport.showsNewestLines {
             drawCursor()
         } else {
             drawScrollIndicator()
@@ -283,23 +233,16 @@ final class TerminalScreenNSView: NSView {
     }
 
     private func drawSelection() {
-        guard let range = selectedRows else { return }
         BeaconColor.accent.dynamicNSColor.withAlphaComponent(0.3).setFill()
         for row in 0..<screen.size.rows {
-            let number = firstVisibleLineNumber + row
-            guard (range.start.row...range.end.row).contains(number) else { continue }
-            let start = number == range.start.row ? range.start.column : 0
-            let end = number == range.end.row ? range.end.column : screen.size.columns
-            frame(row: row, column: start, width: end - start).fill(using: .sourceOver)
+            guard let columns = viewport.selectedColumns(inRow: row) else { continue }
+            frame(row: row, column: columns.lowerBound, width: columns.count).fill(using: .sourceOver)
         }
     }
 
-    /// Shows how far up the visible lines are.
     private func drawScrollIndicator() {
-        let lineCount = CGFloat(screen.firstRowNumber - screen.firstLineNumber + screen.size.rows)
-        let height = max(bounds.height * CGFloat(screen.size.rows) / lineCount, 20)
-        let position = CGFloat(firstVisibleLineNumber - screen.firstLineNumber)
-            / CGFloat(screen.firstRowNumber - screen.firstLineNumber)
+        let (position, visibleShare) = viewport.scrollPosition
+        let height = max(bounds.height * visibleShare, 20)
         BeaconColor.muted.dynamicNSColor.withAlphaComponent(0.6).setFill()
         NSRect(x: bounds.width - 5, y: (bounds.height - height) * position, width: 3, height: height)
             .fill(using: .sourceOver)

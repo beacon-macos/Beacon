@@ -19,9 +19,9 @@ struct LauncherSearchBar: View {
                 PageChip(chip: chip, scheme: scheme, action: model.goBack)
             }
 
-            if model.isShowingTerminal {
+            if let session = model.terminalSession {
                 // Commands are typed into the shell itself.
-                Text(model.terminal.programName ?? model.terminal.shellName)
+                Text(session.programName ?? session.shellName)
                     .font(.beacon(16))
                     .foregroundStyle(Color.beaconMuted(scheme))
                     .lineLimit(1)
