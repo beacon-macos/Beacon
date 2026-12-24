@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.11.0](https://github.com/dhkey/Beacon/compare/v1.10.0...v1.11.0) (2026-12-24)
+
+
+### Features
+
+* **extensions:** ask before granting an extension its permissions ([#24](https://github.com/dhkey/Beacon/issues/24)) ([3f849dd](https://github.com/dhkey/Beacon/commit/3f849dde122512094bc0904a93fba0e2bbfb3e36))
+* **extensions:** reach the buttons of an extension with the arrow keys ([#27](https://github.com/dhkey/Beacon/issues/27)) ([d4fc88e](https://github.com/dhkey/Beacon/commit/d4fc88e68fb4b992f5310cfb5cc9906eca5f9752))
+* **updates:** install only signed releases ([#23](https://github.com/dhkey/Beacon/issues/23)) ([b070212](https://github.com/dhkey/Beacon/commit/b070212f2851804b5ddedb2cd94df5a3bd24ab0f))
+
 ## [1.10.0](https://github.com/dhkey/Beacon/compare/v1.9.0...v1.10.0) (2026-12-24)
 
 
