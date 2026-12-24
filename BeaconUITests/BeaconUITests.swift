@@ -200,7 +200,7 @@ final class BeaconUITests: XCTestCase {
     }
 
     @MainActor
-    func testTerminalRunsCommandsAndStopsThem() throws {
+    func testTerminalRunsCommandsAndGoesBack() throws {
         let app = application(favoriteIDs: [])
         app.launch()
 
@@ -209,37 +209,19 @@ final class BeaconUITests: XCTestCase {
         searchField.click()
         searchField.typeText(">")
         XCTAssertTrue(app.buttons["terminalChip"].waitForExistence(timeout: 2))
-        // The shell would take a `>` that is left in the field for writing into a file.
-        XCTAssertEqual(searchField.value as? String, "")
 
-        let output = app.textViews["terminalOutput"]
-        searchField.typeText("echo $((40 + 2))")
-        searchField.typeKey(.return, modifierFlags: [])
-        XCTAssertTrue(output.waitForExistence(timeout: 2))
-        waitForText("\n42\n", in: output)
-        XCTAssertEqual(searchField.value as? String, "")
+        let screen = app.textViews["terminalScreen"]
+        XCTAssertTrue(screen.waitForExistence(timeout: 2))
+        app.typeText("echo $((40 + 2))\r")
+        waitForText("\n42\n", in: screen)
 
-        searchField.typeKey(.upArrow, modifierFlags: [])
-        XCTAssertEqual(searchField.value as? String, "echo $((40 + 2))")
-        searchField.typeKey("c", modifierFlags: .control)
-        XCTAssertEqual(searchField.value as? String, "")
-
-        // The launcher stays usable while a command prints without a pause.
-        searchField.typeText("yes")
-        searchField.typeKey(.return, modifierFlags: [])
-        waitForText("Running…", in: output)
-        searchField.typeText("next")
-        XCTAssertEqual(searchField.value as? String, "next")
-        searchField.typeKey("c", modifierFlags: .control)
-        waitForText("Stopped", in: output)
-
-        // Typing goes to the search field even after a click on the output.
-        output.click()
-        app.typeText("1")
-        XCTAssertEqual(searchField.value as? String, "next1")
-
-        searchField.typeKey(.escape, modifierFlags: [])
+        // The shell keeps running while other results are shown.
+        app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(app.buttons["terminalChip"].waitForNonExistence(timeout: 2))
+        XCTAssertTrue(searchField.waitForExistence(timeout: 2))
+        searchField.click()
+        searchField.typeText(">")
+        waitForText("\n42\n", in: screen)
     }
 
     @MainActor

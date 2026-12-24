@@ -1,63 +1,55 @@
 import Foundation
 import Observation
 
-/// Runs one command at a time and keeps what they printed while the launcher is hidden.
-///
-/// Most commands only print, and their output is text. A program that takes over the terminal, such as vim, or asks for
-/// a password gets the whole page and every key until it ends.
+/// The shell of the terminal page. It starts when the page opens for the first time and keeps running while the
+/// launcher is hidden, until the person exits it or Beacon quits.
 @MainActor
 @Observable
 final class TerminalSession {
-    struct Entry: Identifiable, Equatable {
-        enum Status: Equatable {
-            case running
-            case exited(code: Int32)
-            case stopped
-            case failed(message: String)
-        }
-
-        let id = UUID()
-        let command: String
-        /// The directory the command ran in, as shown to the person.
-        let directoryPath: String
-        var output = TerminalCommand.Output()
-        var status = Status.running
-    }
-
-    static let maximumEntryCount = 50
-
-    private(set) var entries: [Entry] = []
+    private(set) var screen: TerminalScreen
+    /// The current directory of the shell.
     private(set) var directory: URL
-    /// The screen of the running program while it wants every key that is typed.
-    private(set) var interactiveScreen: TerminalScreen?
-    /// Whether ⌃C was pressed since the running command started.
-    private(set) var isStopping = false
+    /// The program that runs in the shell, or `nil` while the shell waits for a command.
+    private(set) var programName: String?
 
-    @ObservationIgnored let history: TerminalHistory
-    @ObservationIgnored var onFinish: (() -> Void)?
+    /// A program ended, and the shell waits for a command again.
+    @ObservationIgnored var onProgramEnd: (() -> Void)?
+    /// The shell ended, with a message when it could not be used.
+    @ObservationIgnored var onEnd: ((String?) -> Void)?
+
     @ObservationIgnored private let homeDirectory: URL
     @ObservationIgnored private let shell: TerminalShell
-    @ObservationIgnored private let screenSize: TerminalSize
-    @ObservationIgnored private var latestScreen: TerminalScreen?
-    /// How many checks in a row found that the program wants keys. Some do for a moment without waiting for any.
-    @ObservationIgnored private var keyRequestCount = 0
-    private var runningCommand: TerminalCommand?
+    @ObservationIgnored private let size: TerminalSize
+    @ObservationIgnored private var terminal: PseudoTerminal?
+    @ObservationIgnored private var publisher: TerminalScreenPublisher?
+    @ObservationIgnored private var startDate = Date.distantPast
+    @ObservationIgnored private var statusCheck: Task<Void, Never>?
+    /// The program that was asked to stop, which is not asked a second time.
+    @ObservationIgnored private var stoppedGroup: pid_t?
 
     init(
-        history: TerminalHistory,
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         shell: TerminalShell = .login,
-        screenSize: TerminalSize? = nil
+        size: TerminalSize? = nil
     ) {
-        self.history = history
         self.homeDirectory = homeDirectory
         self.shell = shell
-        self.screenSize = screenSize ?? TerminalMetrics.screenSize
+        self.size = size ?? TerminalMetrics.screenSize
         directory = homeDirectory
+        screen = TerminalScreen(size: self.size)
     }
 
     var isRunning: Bool {
-        runningCommand != nil
+        terminal != nil
+    }
+
+    /// Whether the shell runs a program right now instead of waiting for a command.
+    var isRunningProgram: Bool {
+        terminal?.foregroundProgram != nil
+    }
+
+    var shellName: String {
+        shell.url.lastPathComponent
     }
 
     /// The path of the current directory with `~` for the home directory.
@@ -72,113 +64,105 @@ final class TerminalSession {
         directoryPath == "~" ? "~" : directory.lastPathComponent
     }
 
-    /// Returns whether the command was accepted. Nothing runs next to another command.
-    @discardableResult
-    func run(_ text: String) -> Bool {
-        let command = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !isRunning, !command.isEmpty else { return false }
-        history.record(text)
-
-        // The shell has no screen that its own `clear` could clear.
-        if command == "clear" {
-            clear()
-            return true
-        }
-
-        // The directory may have been deleted since the last command.
-        if !FileManager.default.fileExists(atPath: directory.path) {
-            directory = homeDirectory
-        }
-        let entry = Entry(command: command, directoryPath: directoryPath)
-        entries = (entries + [entry]).suffix(Self.maximumEntryCount)
-
+    /// Starts the shell unless it runs already.
+    func start() {
+        guard terminal == nil else { return }
+        screen = TerminalScreen(size: size)
+        directory = homeDirectory
+        startDate = .now
         do {
-            let terminalCommand = try TerminalCommand(command, in: directory, shell: shell, size: screenSize)
-            isStopping = false
-            keyRequestCount = 0
-            runningCommand = terminalCommand
-            terminalCommand.start(
-                onUpdate: { [weak self] output, screen in self?.show(output, screen, of: entry.id) },
-                onExit: { [weak self] exit in self?.finish(entry.id, with: exit) }
+            let terminal = try PseudoTerminal(
+                executableURL: shell.url,
+                arguments: shell.arguments,
+                environment: shell.environment.merging(["PWD": homeDirectory.path]) { $1 },
+                directory: homeDirectory,
+                size: size
             )
-            watchForKeyRequests(of: terminalCommand)
+            let publisher = TerminalScreenPublisher(size: size) { [weak self, weak terminal] screen in
+                guard let self, let terminal, terminal === self.terminal else { return }
+                self.screen = screen
+                updateStatus()
+                checkStatusLater()
+            }
+            self.terminal = terminal
+            self.publisher = publisher
+            terminal.start(
+                onOutput: { [weak terminal] data in
+                    let reply = publisher.append(data)
+                    if !reply.isEmpty {
+                        terminal?.write(reply)
+                    }
+                },
+                onExit: { [weak self] code in
+                    Task { @MainActor [weak self] in self?.finish(withExitCode: code) }
+                }
+            )
         } catch {
-            update(entry.id) { $0.status = .failed(message: error.localizedDescription) }
+            onEnd?(error.localizedDescription)
         }
-        return true
     }
 
-    /// Passes typed text or keys to the running program.
+    /// Passes typed text or keys to the shell or the program that runs in it.
     func send(_ input: String) {
-        runningCommand?.send(input)
+        terminal?.write(Data(input.utf8))
     }
 
-    /// Stops the running command. Trying again stops one that ignored it.
-    func interrupt() {
-        guard let runningCommand else { return }
-        isStopping = true
-        if interactiveScreen == nil {
-            runningCommand.interrupt()
-        } else {
-            runningCommand.stop()
-        }
+    /// Types a command for the person to complete or run. A program that runs would take it for something else.
+    func type(_ command: String) {
+        guard !command.isEmpty, !isRunningProgram else { return }
+        send(String(command.map { $0.isNewline ? " " : $0 }))
     }
 
-    /// Ends the running command because Beacon quits.
-    func hangUp() {
-        runningCommand?.hangUp()
+    /// Asks the running program to end. Trying again ends it without asking.
+    func stopProgram() {
+        guard let group = terminal?.foregroundProgram else { return }
+        terminal?.send(signal: group == stoppedGroup ? SIGKILL : SIGTERM, toGroup: group)
+        stoppedGroup = group
     }
 
-    /// Removes what finished commands printed.
+    /// Clears the screen and what has scrolled off it, but keeps the command that is being typed.
     func clear() {
-        entries.removeAll { $0.status != .running }
+        guard !isRunningProgram else { return }
+        publisher?.clearScrollback()
+        send("\u{C}")
     }
 
-    private func finish(_ id: Entry.ID, with exit: TerminalCommand.Exit) {
-        let wasStopped = isStopping && exit.code != 0
-        update(id) { $0.status = wasStopped ? .stopped : .exited(code: exit.code) }
-        if let directory = exit.directory {
+    /// Tells the shell that its terminal is gone, as closing a terminal window does.
+    func hangUp() {
+        terminal?.hangUp()
+    }
+
+    private func finish(withExitCode code: Int32) {
+        terminal = nil
+        publisher = nil
+        statusCheck?.cancel()
+        programName = nil
+        // A shell that ends by itself right away has a problem that would otherwise go unnoticed.
+        let failedToStart = code != 0 && Date.now.timeIntervalSince(startDate) < 1
+        onEnd?(failedToStart ? "\(shellName) ended with exit code \(code) right after it started" : nil)
+        onProgramEnd?()
+    }
+
+    private func updateStatus() {
+        guard let terminal else { return }
+        if let directory = terminal.currentDirectory, directory.path != self.directory.path {
             self.directory = directory
         }
-        runningCommand = nil
-        interactiveScreen = nil
-        latestScreen = nil
-        isStopping = false
-        onFinish?()
-    }
-
-    private func show(_ output: TerminalCommand.Output, _ screen: TerminalScreen, of id: Entry.ID) {
-        // An update that was on its way when the command ended must not bring its screen back.
-        if isRunning, entries.last?.id == id {
-            latestScreen = screen
-            updateInteractiveScreen()
-        }
-        if entries.last?.id != id || entries.last?.output != output {
-            update(id) { $0.output = output }
+        let programName = terminal.foregroundProgram.map { PseudoTerminal.name(ofProcess: $0) ?? "program" }
+        guard programName != self.programName else { return }
+        self.programName = programName
+        if programName == nil {
+            onProgramEnd?()
         }
     }
 
-    /// Nothing tells when a program changes the settings of its terminal, so they have to be checked.
-    private func watchForKeyRequests(of command: TerminalCommand) {
-        Task { [weak self] in
-            while let self, runningCommand === command {
-                keyRequestCount = command.wantsKeys ? keyRequestCount + 1 : 0
-                updateInteractiveScreen()
-                try? await Task.sleep(for: .milliseconds(50))
-            }
+    /// A program that starts without printing anything is noticed only by looking again.
+    private func checkStatusLater() {
+        statusCheck?.cancel()
+        statusCheck = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(200))
+            guard !Task.isCancelled else { return }
+            self?.updateStatus()
         }
-    }
-
-    private func updateInteractiveScreen() {
-        let isInteractive = latestScreen?.isAlternate == true || keyRequestCount >= 2
-        let screen = isInteractive ? latestScreen ?? TerminalScreen(size: screenSize) : nil
-        if screen != interactiveScreen {
-            interactiveScreen = screen
-        }
-    }
-
-    private func update(_ id: Entry.ID, _ change: (inout Entry) -> Void) {
-        guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
-        change(&entries[index])
     }
 }

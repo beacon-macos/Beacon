@@ -62,7 +62,7 @@ extension LauncherPage {
         case .extensionCommand(let session): session.placeholder
         case .extensions: "Search extensions"
         case .clipboardHistory: "Search clipboard history"
-        case .terminal(let session): session.isRunning ? "Send input to the running command" : "Run a command"
+        case .terminal: ""
         }
     }
 }

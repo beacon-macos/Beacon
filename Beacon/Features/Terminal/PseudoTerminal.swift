@@ -8,7 +8,7 @@ nonisolated struct TerminalSize: Equatable, Sendable {
     let rows: Int
 }
 
-/// A process in a session of its own whose input and output are a terminal, so that programs such as vim and sudo work.
+/// A shell whose input and output are a terminal, so that it completes commands and runs programs such as vim.
 nonisolated final class PseudoTerminal: Sendable {
     private struct State {
         /// `nil` once everything is read.
@@ -100,22 +100,50 @@ nonisolated final class PseudoTerminal: Sendable {
         }
     }
 
-    /// Whether the program wants every key at once, as vim does, or hides what is typed, as sudo does.
-    var wantsKeys: Bool {
+    /// The process group of the program that the shell runs in the foreground, or `nil` while there is none.
+    var foregroundProgram: pid_t? {
         state.withLock { state in
-            var attributes = termios()
-            guard let descriptor = state.descriptor, !state.isFinished,
-                  tcgetattr(descriptor, &attributes) == 0 else { return false }
-            let lineInput = tcflag_t(ICANON | ECHO)
-            return attributes.c_lflag & lineInput != lineInput
+            guard let descriptor = state.descriptor, !state.isFinished else { return nil }
+            let group = tcgetpgrp(descriptor)
+            return group > 0 && group != processIdentifier ? group : nil
         }
     }
 
-    /// Signals the process and everything it started in its session.
-    func send(signal: Int32) {
+    var currentDirectory: URL? {
+        state.withLock { state in
+            guard !state.isFinished else { return nil }
+            var information = proc_vnodepathinfo()
+            let size = Int32(MemoryLayout<proc_vnodepathinfo>.size)
+            guard proc_pidinfo(processIdentifier, PROC_PIDVNODEPATHINFO, 0, &information, size) == size else {
+                return nil
+            }
+            let path = withUnsafeBytes(of: &information.pvi_cdir.vip_path) {
+                String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self)
+            }
+            return path.isEmpty ? nil : URL(filePath: path, directoryHint: .isDirectory)
+        }
+    }
+
+    /// Unlike `proc_name`, this also knows the programs of other users, such as sudo and top.
+    static func name(ofProcess identifier: pid_t) -> String? {
+        var request = [CTL_KERN, KERN_PROC, KERN_PROC_PID, identifier]
+        var information = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.size
+        guard sysctl(&request, u_int(request.count), &information, &size, nil, 0) == 0, size > 0 else { return nil }
+        let name = withUnsafeBytes(of: &information.kp_proc.p_comm) {
+            String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self)
+        }
+        return name.isEmpty ? nil : name
+    }
+
+    func send(signal: Int32, toGroup group: pid_t) {
+        kill(-group, signal)
+    }
+
+    func hangUp() {
         state.withLock { state in
             guard !state.isFinished else { return }
-            kill(-processIdentifier, signal)
+            kill(processIdentifier, SIGHUP)
         }
     }
 

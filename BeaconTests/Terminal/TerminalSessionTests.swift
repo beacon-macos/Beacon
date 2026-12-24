@@ -2,183 +2,182 @@ import Foundation
 import Testing
 @testable import Beacon
 
+/// Each test runs a real shell, so they take turns.
 @MainActor
+@Suite(.serialized)
 struct TerminalSessionTests {
-    /// Runs real shells whose home is an empty directory, so the profile of the person does not matter.
-    private func makeSession(shell: String = "/bin/zsh", named name: String) throws -> TerminalSession {
-        let home = try temporaryDirectory().resolvingSymlinksInPath()
-        return TerminalSession(
-            history: TerminalHistory(defaults: isolatedDefaults(named: name + shell)),
-            homeDirectory: home,
-            shell: TerminalShell(
-                url: URL(filePath: shell),
-                environment: TerminalShell.environment(basedOn: ["HOME": home.path, "PATH": "/usr/bin:/bin"])
-            )
-        )
-    }
-
-    private func run(_ command: String, in session: TerminalSession) async throws {
-        #expect(session.run(command))
-        try await waitUntil { !session.isRunning }
+    @Test(arguments: ["/bin/zsh", "/bin/bash"])
+    func tabCompletesCommandsAndFiles(shell: String) async throws {
+        let session = TerminalSession.isolated(shell: shell)
+        session.start()
+        defer { session.hangUp() }
+        try await session.run("echo completed > unmistakable-name.txt")
+        session.send("cat unmis\t")
+        try await waitUntil { session.text.hasSuffix("$ cat unmistakable-name.txt") }
+        session.send("\r")
+        try await waitUntil { session.text.hasSuffix("cat unmistakable-name.txt\ncompleted\n$") }
     }
 
     @Test(arguments: ["/bin/zsh", "/bin/bash"])
-    func outputErrorsAndExitCodesAreShown(shell: String) async throws {
-        let session = try makeSession(shell: shell, named: #function)
-
-        try await run("echo out; echo привіт >&2; exit 3", in: session)
-        try await waitUntil { session.entries.last?.output.text == "out\nпривіт\n" }
-        #expect(session.entries.last?.status == .exited(code: 3))
-
-        try await run("true", in: session)
-        #expect(session.entries.last?.status == .exited(code: 0))
-        #expect(session.entries.count == 2)
-    }
-
-    @Test(arguments: ["/bin/zsh", "/bin/bash"])
-    func directoryIsKeptBetweenCommands(shell: String) async throws {
-        let session = try makeSession(shell: shell, named: #function)
+    func settingsVariablesAndTheDirectoryAreKept(shell: String) async throws {
+        let session = TerminalSession.isolated(shell: shell, settings: "alias greet='echo hello from an alias'")
+        #expect(!session.isRunning)
+        session.start()
+        defer { session.hangUp() }
+        #expect(session.isRunning)
         #expect(session.directoryPath == "~")
 
-        try await run("mkdir -p 'my folder/inner' && cd 'my folder'", in: session)
-        #expect(session.directoryPath == "~/my folder")
+        try await session.run("greet")
+        try await session.run("export NAME=привіт")
+        try await session.run("mkdir -p 'my folder' && cd 'my folder'")
+        try await session.run("echo $NAME")
+        #expect(session.text.contains("\nhello from an alias\n"))
+        #expect(session.text.hasSuffix("\nпривіт\n$"))
+        try await waitUntil { session.directoryPath == "~/my folder" }
         #expect(session.directoryName == "my folder")
-
-        try await run("cd inner; false", in: session)
-        #expect(session.directoryPath == "~/my folder/inner")
-        #expect(session.entries.last?.directoryPath == "~/my folder")
-
-        try await run("rm -r ../inner", in: session)
-        try await run("pwd", in: session)
-        #expect(session.entries.last?.directoryPath == "~")
     }
 
-    @Test(arguments: ["/bin/zsh", "/bin/bash"])
-    func interruptStopsTheCommandAndItsChildren(shell: String) async throws {
-        let session = try makeSession(shell: shell, named: #function)
-        #expect(session.run("(sleep 60; echo late); echo later"))
-        #expect(!session.run("echo second"))
-        // Give the shell time to start the child.
-        try await Task.sleep(for: .milliseconds(500))
-        session.interrupt()
-        try await waitUntil { !session.isRunning }
+    @Test func programsAreNoticedAndInterrupted() async throws {
+        let session = TerminalSession.isolated()
+        var endCount = 0
+        session.onProgramEnd = { endCount += 1 }
+        session.start()
+        defer { session.hangUp() }
+        try await session.waitForPrompt()
+        endCount = 0
 
-        #expect(session.entries.map(\.status) == [.stopped])
-        #expect(session.entries.first?.output.text.contains("late") == false)
+        // It prints nothing, so only a later look can notice it.
+        session.send("sleep 60\r")
+        try await waitUntil { session.programName == "sleep" }
+        #expect(session.isRunningProgram)
+        session.type("rm")
+        session.send("\u{3}")
+        try await waitUntil { session.programName == nil }
+        #expect(!session.isRunningProgram)
+        #expect(endCount == 1)
+        #expect(!session.text.contains("rm"))
     }
 
-    @Test func furtherInterruptsStopACommandThatIgnoresTheFirst() async throws {
-        let session = try makeSession(named: #function)
-        #expect(session.run("trap '' INT TERM; echo ready; while true; do sleep 0.1; done"))
-        try await waitUntil { session.entries.first?.output.text == "ready\n" }
+    @Test func aProgramThatIgnoresTheFirstRequestIsStopped() async throws {
+        let session = TerminalSession.isolated()
+        session.start()
+        defer { session.hangUp() }
+        try await session.waitForPrompt()
+        session.send("sh -c 'trap \"\" INT TERM; echo ready; while true; do sleep 0.1; done'\r")
+        try await waitUntil { session.text.hasSuffix("\nready") && session.programName != nil }
 
-        session.interrupt()
-        session.interrupt()
+        session.stopProgram()
         try await Task.sleep(for: .milliseconds(300))
+        #expect(session.isRunningProgram)
+        session.stopProgram()
+        try await waitUntil { !session.isRunningProgram }
         #expect(session.isRunning)
-        #expect(session.isStopping)
-
-        session.interrupt()
-        try await waitUntil { !session.isRunning }
-        #expect(session.entries.first?.status == .stopped)
-    }
-
-    @Test func outputAppearsWhileTheCommandRuns() async throws {
-        let session = try makeSession(named: #function)
-        #expect(session.run("echo first; sleep 60"))
-        try await waitUntil { session.entries.first?.output.text == "first\n" }
-        #expect(session.isRunning)
-        session.interrupt()
-        try await waitUntil { !session.isRunning }
-    }
-
-    @Test func theEndOfALongOutputIsNotLost() async throws {
-        let session = try makeSession(named: #function)
-        for _ in 0..<5 {
-            try await run("seq 1 100000", in: session)
-            try await waitUntil { session.entries.last?.output.text.hasSuffix("\n99999\n100000\n") == true }
-            #expect(session.entries.last?.output.isTruncated == true)
-        }
-    }
-
-    @Test func typedLinesReachTheCommand() async throws {
-        let session = try makeSession(named: #function)
-        #expect(session.run("echo 'Name?'; read name; echo \"Hello, $name\""))
-        try await waitUntil { session.entries.first?.output.text == "Name?\n" }
-        #expect(session.interactiveScreen == nil)
-        session.send("Beacon\n")
-        try await waitUntil { !session.isRunning }
-        #expect(session.entries.first?.output.text == "Name?\nBeacon\nHello, Beacon\n")
-    }
-
-    @Test func hiddenInputTakesTheKeysAndIsNotShown() async throws {
-        let session = try makeSession(shell: "/bin/bash", named: #function)
-        #expect(session.run("read -s -p 'Password:' secret; echo; echo \"${#secret} letters\""))
-        try await waitUntil { session.interactiveScreen?.lines.first == "Password:" }
-        session.send("hunter2\r")
-        try await waitUntil { !session.isRunning }
-        #expect(session.interactiveScreen == nil)
-        #expect(session.entries.first?.output.text == "Password:\n7 letters\n")
-        #expect(session.history.commands.contains { $0.contains("hunter2") } == false)
     }
 
     @Test func vimEditsAFile() async throws {
-        let session = try makeSession(named: #function)
-        #expect(session.run("/usr/bin/vim -u NONE note.txt; cat note.txt"))
-        try await waitUntil { session.interactiveScreen?.lines.last?.contains("note.txt") == true }
-        #expect(session.interactiveScreen?.isAlternate == true)
+        let session = TerminalSession.isolated()
+        session.start()
+        defer { session.hangUp() }
+        try await session.waitForPrompt()
+        session.send("/usr/bin/vim -u NONE note.txt\r")
+        try await waitUntil { session.screen.isAlternate && session.screen.lines.last?.contains("note.txt") == true }
+        try await waitUntil { session.programName == "vim" }
 
         session.send("ihello from vim")
-        try await waitUntil { session.interactiveScreen?.lines.first == "hello from vim" }
+        try await waitUntil { session.screen.lines.first == "hello from vim" }
         session.send("\u{1B}:wq\r")
+        try await waitUntil { !session.screen.isAlternate }
+        try await session.run("cat note.txt")
+        #expect(session.text.hasSuffix("$ cat note.txt\nhello from vim\n$"))
+        #expect(!session.text.contains("~"))
+    }
+
+    @Test func passwordsAreNotShown() async throws {
+        let session = TerminalSession.isolated()
+        session.start()
+        defer { session.hangUp() }
+        try await session.waitForPrompt()
+        session.send("read -s 'secret?Password:'; echo; echo ${#secret} letters\r")
+        try await waitUntil { session.text.hasSuffix("\nPassword:") }
+        session.send("hunter2\r")
+        try await waitUntil { session.text.hasSuffix("\nPassword:\n7 letters\n$") }
+        #expect(!session.text.contains("hunter2"))
+    }
+
+    @Test func longOutputIsKeptUpToALimit() async throws {
+        let session = TerminalSession.isolated()
+        session.start()
+        defer { session.hangUp() }
+        try await session.waitForPrompt()
+        session.send("seq 1 50000\r")
+        try await waitUntil { session.text.hasSuffix("\n49999\n50000\n$") }
+        let count = session.screen.scrollback.count
+        #expect((TerminalScreen.maximumScrollbackCount...TerminalScreen.maximumScrollbackCount + 500).contains(count))
+    }
+
+    @Test func clearKeepsTheTypedCommand() async throws {
+        let session = TerminalSession.isolated(size: TerminalSize(columns: 40, rows: 5))
+        session.start()
+        defer { session.hangUp() }
+        try await session.run("seq 1 20")
+        #expect(session.screen.scrollback.count > 10)
+        session.type("echo one\necho two")
+        try await waitUntil { session.text.hasSuffix("$ echo one echo two") }
+        session.clear()
+        try await waitUntil { session.text == "$ echo one echo two" }
+        #expect(session.screen.scrollback.isEmpty)
+    }
+
+    @Test func exitEndsTheShellAndANewOneCanStart() async throws {
+        let session = TerminalSession.isolated()
+        var messages: [String?] = []
+        session.onEnd = { messages.append($0) }
+        session.start()
+        try await session.run("cd /usr")
+        session.send("exit\r")
         try await waitUntil { !session.isRunning }
+        #expect(messages == [nil])
 
-        // What vim drew is gone, and only the output of `cat` stays.
-        #expect(session.interactiveScreen == nil)
-        #expect(session.entries.first?.status == .exited(code: 0))
-        #expect(session.entries.first?.output.text.hasSuffix("hello from vim\n") == true)
-        #expect(session.entries.first?.output.text.contains("~") == false)
+        session.start()
+        defer { session.hangUp() }
+        #expect(session.directoryPath == "~")
+        #expect(session.text.isEmpty)
+        try await session.waitForPrompt()
     }
 
-    @Test func theScreenIsGoneAfterAProgramEnds() async throws {
-        let session = try makeSession(named: #function)
-        for _ in 0..<5 {
-            #expect(session.run("stty -icanon -echo; dd bs=1 count=1 >/dev/null 2>&1; seq 1 2000"))
-            try await waitUntil { session.interactiveScreen != nil }
-            session.send("q")
-            try await waitUntil { !session.isRunning }
-            // The last update may still be on its way.
-            try await Task.sleep(for: .milliseconds(150))
-            #expect(session.interactiveScreen == nil)
-        }
+    @Test func aShellThatFailsRightAwayIsReported() async throws {
+        let failing = TerminalSession.isolated(shell: "/usr/bin/false")
+        var message: String?
+        failing.onEnd = { message = $0 }
+        failing.start()
+        try await waitUntil { message != nil }
+        #expect(message == "false ended with exit code 1 right after it started")
+        #expect(!failing.isRunning)
     }
 
-    @Test func aProgramThatTakesEveryKeyCanBeStopped() async throws {
-        let session = try makeSession(named: #function)
-        #expect(session.run("/usr/bin/vim -u NONE"))
-        try await waitUntil { session.interactiveScreen?.isAlternate == true }
-        session.interrupt()
+    @Test func hangUpEndsTheShellAndItsPrograms() async throws {
+        let session = TerminalSession.isolated()
+        session.start()
+        try await session.waitForPrompt()
+        session.send("sleep 60\r")
+        try await waitUntil { session.programName == "sleep" }
+        session.hangUp()
         try await waitUntil { !session.isRunning }
-        #expect(session.entries.first?.status == .stopped)
-        #expect(session.interactiveScreen == nil)
     }
 
-    @Test func clearRemovesFinishedCommands() async throws {
-        let session = try makeSession(named: #function)
-        try await run("echo one", in: session)
-        #expect(session.run("clear"))
-        #expect(session.entries.isEmpty)
-        #expect(!session.isRunning)
-        #expect(session.history.commands == ["echo one", "clear"])
-        #expect(!session.run("  "))
-    }
+    @Test func theShellOfTheAccountIsUsed() {
+        #expect(TerminalShell.usableURL(forShellPath: "/bin/bash").path == "/bin/bash")
+        #expect(TerminalShell.usableURL(forShellPath: "/bin/tcsh").path == "/bin/tcsh")
+        #expect(TerminalShell.usableURL(forShellPath: "/usr/bin/false").path == "/bin/zsh")
+        #expect(TerminalShell.usableURL(forShellPath: "/missing/fish").path == "/bin/zsh")
+        #expect(TerminalShell.usableURL(forShellPath: nil).path == "/bin/zsh")
 
-    @Test func onlyShellsWithTheSyntaxOfTheWrapperAreUsed() {
-        #expect(TerminalShell.supportedURL(forShellPath: "/bin/bash").path == "/bin/bash")
-        #expect(TerminalShell.supportedURL(forShellPath: "/opt/homebrew/bin/fish").path == "/bin/zsh")
-        #expect(TerminalShell.supportedURL(forShellPath: "/missing/zsh").path == "/bin/zsh")
-        #expect(TerminalShell.supportedURL(forShellPath: nil).path == "/bin/zsh")
-        #expect(TerminalShell.environment(basedOn: [:])["LC_CTYPE"] == "UTF-8")
-        #expect(TerminalShell.environment(basedOn: ["LANG": "uk_UA.UTF-8"])["LC_CTYPE"] == nil)
+        let shell = URL(filePath: "/bin/zsh")
+        let environment = TerminalShell.environment(basedOn: ["TERM_PROGRAM": "Apple_Terminal"], shell: shell)
+        #expect(environment["LC_CTYPE"] == "UTF-8")
+        #expect(environment["SHELL"] == "/bin/zsh")
+        #expect(environment["TERM_PROGRAM"] == "Beacon")
+        #expect(TerminalShell.environment(basedOn: ["LANG": "uk_UA.UTF-8"], shell: shell)["LC_CTYPE"] == nil)
+        #expect(TerminalShell(url: shell, environment: [:]).arguments == ["-zsh"])
     }
 }

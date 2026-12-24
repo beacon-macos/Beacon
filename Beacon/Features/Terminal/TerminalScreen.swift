@@ -2,7 +2,8 @@ import Foundation
 
 /// The screen of a terminal such as xterm: a grid of characters that programs draw on with escape sequences.
 ///
-/// It knows the sequences that programs for `xterm-256color` use. It has no scrollback and does not report the mouse.
+/// It knows the sequences that programs for `xterm-256color` use, and does not report the mouse. Lines have numbers that
+/// stay the same while they scroll, so a selection or a scroll position can refer to them.
 nonisolated struct TerminalScreen: Equatable, Sendable {
     enum Color: Hashable, Sendable {
         /// One of 256 colors, of which the first 16 belong to the theme.
@@ -27,6 +28,8 @@ nonisolated struct TerminalScreen: Equatable, Sendable {
         var style = Style()
         /// Whether the wide character in the cell before covers this one.
         var isCovered = false
+        /// Whether this is the last cell of a line that was too long and goes on in the next one.
+        var isWrapped = false
     }
 
     struct Position: Equatable, Sendable {
@@ -40,8 +43,14 @@ nonisolated struct TerminalScreen: Equatable, Sendable {
         var usesLineDrawing = false
     }
 
+    static let maximumScrollbackCount = 5_000
+
     let size: TerminalSize
     private(set) var rows: [[Cell]]
+    /// Lines that left the screen at its top, without the blank cells at their ends.
+    private(set) var scrollback: [[Cell]] = []
+    /// The number of the first line on the screen.
+    private(set) var firstRowNumber = 0
     private(set) var cursor = Position()
     private(set) var isCursorVisible = true
     /// Whether a program such as vim has a screen of its own, which disappears when it ends.
@@ -87,10 +96,54 @@ nonisolated struct TerminalScreen: Equatable, Sendable {
 
     /// The text of each line without the spaces at its end.
     var lines: [String] {
-        rows.map { row in
-            let text = String(row.filter { !$0.isCovered }.map(\.character))
-            return String(text.reversed().drop { $0 == " " }.reversed())
+        rows.map { Self.text(of: $0[...], keepsTrailingSpaces: false) }
+    }
+
+    /// The number of the oldest line that is still there. Programs with a screen of their own hide the older lines.
+    var firstLineNumber: Int {
+        isAlternate ? firstRowNumber : firstRowNumber - scrollback.count
+    }
+
+    func cells(ofLine number: Int) -> [Cell] {
+        if number >= firstRowNumber {
+            return number < firstRowNumber + size.rows ? rows[number - firstRowNumber] : []
         }
+        let index = number - (firstRowNumber - scrollback.count)
+        return scrollback.indices.contains(index) ? scrollback[index] : []
+    }
+
+    /// The text between two positions whose rows are line numbers, without the one at `end`. Lines that were only
+    /// broken because they were too long are joined again.
+    func text(from start: Position, to end: Position) -> String {
+        guard start.row <= end.row else { return "" }
+        var text = ""
+        for number in max(start.row, firstLineNumber)...max(end.row, firstLineNumber) {
+            let cells = cells(ofLine: number)
+            let first = number == start.row ? min(start.column, cells.count) : 0
+            let last = number == end.row ? min(end.column, cells.count) : cells.count
+            let isWrapped = cells.last?.isWrapped == true && number != end.row
+            text += Self.text(of: cells[first..<max(first, last)], keepsTrailingSpaces: isWrapped)
+            if number != end.row, !isWrapped {
+                text += "\n"
+            }
+        }
+        return text
+    }
+
+    private static func text(of cells: ArraySlice<Cell>, keepsTrailingSpaces: Bool) -> String {
+        var end = cells.endIndex
+        while !keepsTrailingSpaces, end > cells.startIndex, cells[end - 1].character == " " {
+            end -= 1
+        }
+        var text = ""
+        for index in cells.startIndex..<end where !cells[index].isCovered {
+            text.append(cells[index].character)
+        }
+        return text
+    }
+
+    mutating func clearScrollback() {
+        scrollback = []
     }
 
     mutating func append(_ data: Data) {
@@ -233,7 +286,10 @@ nonisolated extension TerminalScreen {
                 cursor.row = max(cursor.row - 1, 0)
             }
         case UInt8(ascii: "c"):
-            self = TerminalScreen(size: size)
+            var screen = TerminalScreen(size: size)
+            screen.scrollback = scrollback
+            screen.firstRowNumber = firstRowNumber
+            self = screen
         default:
             break
         }
@@ -303,7 +359,7 @@ nonisolated extension TerminalScreen {
             }
             moveTo(column: 0)
         case "P": shiftCells(by: -count)
-        case "S": scrollUp(from: scrollTop, by: count)
+        case "S": scrollUp(from: scrollTop, by: count, savesLines: true)
         case "T": scrollDown(from: scrollTop, by: count)
         case "X": erase(row: cursor.row, from: cursor.column, to: cursor.column + count)
         case "Z": moveTo(column: max((cursor.column - 1) / 8 - (count - 1), 0) * 8)
@@ -471,6 +527,7 @@ nonisolated extension TerminalScreen {
     private mutating func put(_ character: Character, width: Int) {
         if isWrapPending || cursor.column + width > size.columns {
             if wrapsLines {
+                rows[cursor.row][size.columns - 1].isWrapped = true
                 cursor.column = 0
                 lineFeed()
             } else {
@@ -516,16 +573,29 @@ nonisolated extension TerminalScreen {
     private mutating func lineFeed() {
         isWrapPending = false
         if cursor.row == scrollBottom {
-            scrollUp(from: scrollTop, by: 1)
+            scrollUp(from: scrollTop, by: 1, savesLines: true)
         } else {
             cursor.row = min(cursor.row + 1, size.rows - 1)
         }
     }
 
-    private mutating func scrollUp(from top: Int, by count: Int) {
+    private mutating func scrollUp(from top: Int, by count: Int, savesLines: Bool = false) {
         for _ in 0..<min(count, scrollBottom - top + 1) {
-            rows.remove(at: top)
+            let row = rows.remove(at: top)
+            if savesLines, top == 0, !isAlternate {
+                addToScrollback(row)
+            }
             rows.insert(blankRow, at: scrollBottom)
+        }
+    }
+
+    private mutating func addToScrollback(_ row: [Cell]) {
+        let end = (row.lastIndex { $0 != Cell() } ?? -1) + 1
+        scrollback.append(Array(row[..<end]))
+        firstRowNumber += 1
+        // Removing many lines at once is much faster than removing one at a time.
+        if scrollback.count > Self.maximumScrollbackCount + 500 {
+            scrollback.removeFirst(scrollback.count - Self.maximumScrollbackCount)
         }
     }
 
@@ -579,6 +649,8 @@ nonisolated extension TerminalScreen {
             eraseLine(1)
         case 2:
             rows = Array(repeating: blankRow, count: size.rows)
+        case 3:
+            clearScrollback()
         default:
             break
         }

@@ -18,6 +18,34 @@ struct TerminalScreenTests {
         #expect(screen("\u{1B}[?7l0123456789ab").lines.first == "012345678b")
     }
 
+    @Test func linesThatScrollOffAreKept() {
+        var scrolled = screen("1\r\n2  \r\n3\r\n4\r\n5\r\n6")
+        #expect(scrolled.firstRowNumber == 2)
+        #expect(scrolled.firstLineNumber == 0)
+        #expect(scrolled.text(from: .init(), to: .init(row: 3, column: 10)) == "1\n2\n3\n4")
+
+        // A program with a screen of its own neither shows nor changes them.
+        scrolled.append(Data("\u{1B}[?1049h\u{1B}[4;1H\n\n\n".utf8))
+        #expect(scrolled.firstLineNumber == 2)
+        scrolled.append(Data("\u{1B}[?1049l".utf8))
+        #expect(scrolled.scrollback.count == 2)
+
+        // Lines that a program deletes or scrolls inside a part of the screen are not older output.
+        scrolled.append(Data("\u{1B}[H\u{1B}[M\u{1B}[2;3r\u{1B}[3;1H\n\u{1B}[r".utf8))
+        #expect(scrolled.scrollback.count == 2)
+        // This is what `clear` sends.
+        scrolled.append(Data("\u{1B}[H\u{1B}[2J\u{1B}[3J".utf8))
+        #expect(scrolled.scrollback.isEmpty)
+        #expect(scrolled.firstLineNumber == 2)
+    }
+
+    @Test func brokenLinesAreJoinedInCopiedText() {
+        let all = (TerminalScreen.Position(), TerminalScreen.Position(row: 3, column: 10))
+        #expect(screen("0123456789abc\r\nd").text(from: all.0, to: all.1) == "0123456789abc\nd\n")
+        #expect(screen("0123456789\r\nabc").text(from: all.0, to: all.1) == "0123456789\nabc\n\n")
+        #expect(screen("a漢b").text(from: .init(row: 0, column: 1), to: .init(row: 0, column: 3)) == "漢")
+    }
+
     @Test func cursorMovesAndStaysOnTheScreen() {
         #expect(screen("\u{1B}[2;3Hx").lines == ["", "  x", "", ""])
         #expect(screen("\u{1B}[99;99H").cursor == .init(row: 3, column: 9))

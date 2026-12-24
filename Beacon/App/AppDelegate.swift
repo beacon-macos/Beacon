@@ -76,7 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         launcher.onDismiss = { [weak self] in self?.launcherController.hide() }
         launcher.onOpenSettings = { [weak self] in self?.showSettings() }
         launcherController.onHide = { [weak self] in self?.installUpdateIfIdle() }
-        dependencies.terminal.onFinish = { [weak self] in self?.installUpdateIfIdle() }
+        dependencies.terminal.onProgramEnd = { [weak self] in self?.installUpdateIfIdle() }
         dependencies.updater.onUpdatePrepared = { [weak self] in self?.installUpdateIfIdle() }
     }
 
@@ -116,7 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func installUpdateIfIdle() {
         guard dependencies.updater.automaticallyInstallsUpdates,
               !NSApp.isActive,
-              !dependencies.terminal.isRunning,
+              !dependencies.terminal.isRunningProgram,
               launcherController.window?.isVisible != true else { return }
         dependencies.updater.installAndRelaunch(inBackground: true)
     }

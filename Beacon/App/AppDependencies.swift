@@ -25,7 +25,7 @@ struct AppDependencies {
         shortcuts = ShortcutSettings(defaults: defaults)
         applications = ApplicationIndex()
         clipboardHistory = ClipboardHistory(storageURL: clipboardStorageURL, defaults: defaults)
-        terminal = TerminalSession(history: TerminalHistory(defaults: defaults))
+        terminal = TerminalSession()
         extensions = ExtensionManager(directory: extensionsDirectory)
         updater = Updater(defaults: defaults)
         launcher = LauncherModel(

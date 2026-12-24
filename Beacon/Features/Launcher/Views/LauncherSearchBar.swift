@@ -19,8 +19,9 @@ struct LauncherSearchBar: View {
                 PageChip(chip: chip, scheme: scheme, action: model.goBack)
             }
 
-            if model.isTerminalInteractive {
-                Text(model.terminal.entries.last?.command ?? "")
+            if model.isShowingTerminal {
+                // Commands are typed into the shell itself.
+                Text(model.terminal.programName ?? model.terminal.shellName)
                     .font(.beacon(16))
                     .foregroundStyle(Color.beaconMuted(scheme))
                     .lineLimit(1)

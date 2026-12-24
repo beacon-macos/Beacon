@@ -2,125 +2,116 @@ import Foundation
 import Testing
 @testable import Beacon
 
+/// Each test runs a real shell, so they take turns.
 @MainActor
+@Suite(.serialized)
 struct TerminalPageTests {
-    @Test func greaterThanSignOpensTheTerminalWithTheCommand() {
+    @Test func greaterThanSignOpensTheTerminalAndTypesTheCommand() async throws {
         let model = LauncherModel(defaults: isolatedDefaults(named: #function))
+        defer { model.terminal.hangUp() }
         model.query = ">"
         model.openTerminalIfRequested()
         #expect(model.isShowingTerminal)
         #expect(model.query.isEmpty)
-
-        // On the page itself it is a part of the command.
-        model.query = "> file"
-        model.openTerminalIfRequested()
-        #expect(model.query == "> file")
+        #expect(model.terminal.isRunning)
+        try await model.terminal.waitForPrompt()
 
         model.goBack()
         #expect(!model.isShowingTerminal)
-        model.query = "> git status"
+        model.query = "> echo typed"
         model.openTerminalIfRequested()
         #expect(model.isShowingTerminal)
-        #expect(model.query == "git status")
-        #expect(model.terminal.entries.isEmpty)
+        // It is only typed, and the person decides whether to run it.
+        try await waitUntil { model.terminal.text == "$ echo typed" }
+    }
+
+    @Test func aCommandTypedBeforeTheShellIsReadyIsNotLost() async throws {
+        let terminal = TerminalSession.isolated(settings: "sleep 0.5")
+        let model = LauncherModel(defaults: isolatedDefaults(named: #function), terminal: terminal)
+        defer { terminal.hangUp() }
+        model.openTerminal(with: "echo early")
+        try await waitUntil { terminal.text.hasSuffix("$ echo early") }
+        terminal.send("\r")
+        try await waitUntil { terminal.text.hasSuffix("$ echo early\nearly\n$") }
     }
 
     @Test func terminalResultOpensThePageAndCanBeAFavorite() {
         let defaults = isolatedDefaults(named: #function)
         defaults.set([LauncherResultID.terminal], forKey: FavoritesStore.key)
         let model = LauncherModel(defaults: defaults)
+        defer { model.terminal.hangUp() }
         #expect(model.results.map(\.id) == [LauncherResultID.terminal])
         model.runSelected()
         #expect(model.isShowingTerminal)
-        model.runSelected()
-        #expect(model.terminal.entries.isEmpty)
     }
 
-    @Test func returnRunsTheCommandAndItsOutputSurvivesHidingTheLauncher() async throws {
+    @Test func theShellStaysTheSameWhileTheLauncherIsHiddenOrShowsOtherResults() async throws {
         let model = LauncherModel(defaults: isolatedDefaults(named: #function))
-        model.openTerminal(with: "echo hello")
-        model.runSelected()
-        #expect(model.query.isEmpty)
-        #expect(model.terminal.isRunning)
-
-        model.query = "echo next"
-        // Hiding and showing the launcher returns to the same page and the typed command.
+        defer { model.terminal.hangUp() }
+        model.openTerminal()
+        try await model.terminal.run("NAME=kept")
         model.prepareForPresentation()
         #expect(model.isShowingTerminal)
-        #expect(model.query == "echo next")
-        try await waitUntil { model.terminal.entries.first?.output.text == "hello\n" && !model.terminal.isRunning }
 
         model.goBack()
         model.prepareForPresentation()
         #expect(!model.isShowingTerminal)
         model.openTerminal()
-        #expect(model.terminal.entries.count == 1)
-        model.moveSelection(by: -1)
-        #expect(model.query == "echo hello")
-        model.moveSelection(by: 1)
-        #expect(model.query.isEmpty)
-        #expect(!model.isSettingsButtonSelected)
+        try await model.terminal.run("echo $NAME")
+        #expect(model.terminal.text.hasSuffix("\nkept\n$"))
     }
 
-    @Test func returnAnswersTheRunningCommand() async throws {
+    @Test func exitLeavesThePage() async throws {
         let model = LauncherModel(defaults: isolatedDefaults(named: #function))
-        model.openTerminal(with: "read answer; echo \"got $answer\"")
-        model.runSelected()
-        model.query = "yes"
-        model.runSelected()
-        #expect(model.query.isEmpty)
-        try await waitUntil { !model.terminal.isRunning }
-        #expect(model.terminal.entries.first?.output.text.hasSuffix("got yes\n") == true)
-        #expect(model.terminal.history.commands.count == 1)
+        model.openTerminal()
+        try await model.terminal.waitForPrompt()
+        model.terminal.send("exit\r")
+        try await waitUntil { !model.isShowingTerminal }
+        #expect(model.errorMessage == nil)
+        #expect(!model.terminal.isRunning)
     }
 
-    @Test func optionsStopOrLeaveARunningProgram() async throws {
-        let model = LauncherModel(defaults: isolatedDefaults(named: #function))
-        model.openTerminal(with: "/usr/bin/vim -u NONE")
-        model.runSelected()
-        try await waitUntil { model.isTerminalInteractive }
+    @Test func aShellThatDoesNotStartIsExplained() async throws {
+        let terminal = TerminalSession.isolated(shell: "/usr/bin/false")
+        let model = LauncherModel(defaults: isolatedDefaults(named: #function), terminal: terminal)
+        model.openTerminal()
+        try await waitUntil { model.errorMessage != nil }
+        #expect(!model.isShowingTerminal)
+    }
 
+    @Test func optionsStopAProgramOrLeaveItRunning() async throws {
+        let model = LauncherModel(defaults: isolatedDefaults(named: #function))
+        defer { model.terminal.hangUp() }
+        model.openTerminal()
+        try await model.terminal.waitForPrompt()
+        model.terminal.send("/usr/bin/vim -u NONE\r")
+        try await waitUntil { model.terminal.programName == "vim" }
+
+        model.toggleOptions()
+        #expect(model.optionsMenu?.options.map(\.title) == ["Back to All Results", "Open “~” in Terminal", "Stop “vim”"])
+        model.closeOptions()
         #expect(model.chooseOption(.leaveTerminal))
         #expect(!model.isShowingTerminal)
-        #expect(model.terminal.isRunning)
+        #expect(model.terminal.isRunningProgram)
 
-        model.openTerminal()
-        #expect(model.isTerminalInteractive)
-        #expect(model.chooseOption(.stopTerminalCommand))
-        try await waitUntil { !model.terminal.isRunning }
-        #expect(!model.isTerminalInteractive)
-    }
-
-    @Test func interruptClearsTheTypedCommandWhenNothingRuns() {
-        let model = LauncherModel(defaults: isolatedDefaults(named: #function))
-        model.openTerminal(with: "rm -rf")
-        model.interruptTerminal()
-        #expect(model.query.isEmpty)
+        // Vim must not take the command for its own keys.
+        model.openTerminal(with: "ZZ")
+        #expect(model.chooseOption(.stopTerminalProgram))
+        try await waitUntil { !model.terminal.isRunningProgram }
         #expect(model.isShowingTerminal)
     }
 
-    @Test func optionsOpenTheDirectoryInTerminalAndDeleteTheHistory() async throws {
+    @Test func optionsOpenTheDirectoryAndClearTheOutput() async throws {
         let workspace = WorkspaceSpy()
         let model = LauncherModel(defaults: isolatedDefaults(named: #function), workspace: workspace)
-        model.openTerminal(with: "cd /usr && echo done")
-        model.runSelected()
-        try await waitUntil { model.terminal.entries.first?.output.text == "done\n" && !model.terminal.isRunning }
-
-        model.toggleOptions()
-        #expect(model.optionsMenu?.options.map(\.title) == [
-            "Copy Last Output", "Open “usr” in Terminal", "Clear Output", "Delete Command History"
-        ])
-        model.closeOptions()
+        defer { model.terminal.hangUp() }
+        model.openTerminal()
+        try await model.terminal.run("cd /usr")
+        try await waitUntil { model.terminal.directoryName == "usr" }
 
         #expect(model.chooseOption(.openFolder(model.terminal.directory, application: "com.apple.Terminal")))
         #expect(workspace.openedURLs.map(\.path) == ["/usr"])
-
         #expect(model.chooseOption(.clearTerminal))
-        #expect(model.terminal.entries.isEmpty)
-
-        #expect(model.chooseOption(.deleteCommandHistory))
-        #expect(!model.terminal.history.commands.isEmpty)
-        model.runSelected()
-        #expect(model.terminal.history.commands.isEmpty)
+        try await waitUntil { model.terminal.text == "$" }
     }
 }

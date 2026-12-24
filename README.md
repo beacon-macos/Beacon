@@ -37,7 +37,7 @@ Open Beacon from anywhere with a global keyboard shortcut, search installed apps
 | 🔎 **Search** | Fuzzy matching across system and user Applications folders that ignores case and diacritics, with web search as a fallback |
 | 🧮 **[Calculator](#calculator-and-currencies)** | Arithmetic and currency conversion, such as `2+2` or `2$ in uah`, in any language |
 | 📋&nbsp;**[Clipboard&nbsp;history](#clipboard-history)** | The last 100 texts you copied, kept on your Mac |
-| 💻 **[Quick&nbsp;terminal](#quick-terminal)** | Type `>` and a shell command to run it, or open programs such as vim, right in the launcher |
+| 💻 **[Quick&nbsp;terminal](#quick-terminal)** | Type `>` to use your shell with its completion and aliases, or programs such as vim, right in the launcher |
 | 🧩 **[Extensions](#extensions)** | More commands, such as opening recent Visual Studio Code projects |
 | ⭐ **Favorites** | Add, remove, and rearrange them from the keyboard |
 | ⌨️ **[Global&nbsp;shortcut](#keyboard)** | `⌥ Space` by default, or any combination or double-tapped modifier you record |
@@ -68,7 +68,7 @@ The PKG provides a guided installer, while the ZIP contains the standalone appli
 | `⌘⌫` | Delete the selected clipboard item, or uninstall the selected extension |
 | `→` `←` | Move through the buttons of the selected extension, and press one with `Return` |
 | `>` | Open the quick terminal from an empty search field |
-| `⌃C` | Stop the command that runs in the quick terminal |
+| `Tab` | Complete a command or file name in the quick terminal |
 | `Esc` | Go back, or dismiss Beacon |
 
 ## Calculator and currencies
@@ -106,17 +106,16 @@ Beacon skips passwords and other items that apps such as password managers mark 
 
 ## Quick terminal
 
-Type `>` in the search field, or search for **Quick Terminal**, to run a command without opening a terminal window. Type the command, such as `git status`, and press `Return`: the output appears as the command prints it, and the next command starts in the directory where the last one ended.
+Type `>` in the search field, or search for **Quick Terminal**, to use your shell without opening a terminal window. What you type after `>` is typed into the shell, and `Return` runs it.
 
-- `↑` and `↓` go through the last 100 commands, which stay on your Mac. A command that starts with a space is not saved.
-- While a command runs, `Return` sends it the line you typed, and `⌃C` stops it. Press `⌃C` again if the command ignores it.
-- `⌘K` copies the last output, stops the running command, opens the current directory in Terminal, clears the output, or deletes the command history.
+It is the shell of your macOS account with your own settings, so `Tab` completion, aliases, history, and the prompt work as in your terminal, and variables and the directory stay between commands. If that shell is missing, Beacon uses zsh, which is a part of macOS. Programs such as `vim`, `top`, or `ssh` work too.
 
-Programs that take over the terminal, such as `vim`, `top`, `less`, or `ssh`, fill the page and get every key, including `Esc`, until they end. So does a command that asks for a password, such as `sudo`; what you type then is not shown or saved. `⌘K` still opens the options, where you can stop the program or leave it running.
+- `Esc` goes back to all results while the shell waits for a command. While a program runs, the program gets `Esc`. `⌃[` always sends it, for shells with vi keys.
+- `⌘K` goes back to all results at any time, opens the current directory in Terminal, clears the output, or stops the running program.
+- Scroll, or press `⇧` with `Page Up` or `Page Down`, to see older output. Beacon keeps about 5,000 lines.
+- Select text with the mouse and press `⌘C` to copy it. Programs cannot use the mouse.
 
-A command keeps running when Beacon is hidden or loses focus, and Beacon opens on the same page the next time. Outside of such programs, press `Esc` to go back to all results; the output stays there. Quitting Beacon ends the command.
-
-Commands run in your login shell with its login profile, such as `.zprofile`, but without the aliases from `.zshrc` or `.bashrc`. Beacon uses zsh when your shell is neither zsh nor bash. Each command has a terminal of its own, so jobs that it leaves in the background end with it unless you start them with `nohup`. Programs cannot use the mouse, and there is no way to scroll back while one fills the page.
+The shell and its programs keep running while Beacon is hidden or shows other results, and Beacon opens on the terminal again if you left it there. The shell ends when you type `exit` or quit Beacon. Automatic updates wait for a running program, but not for jobs in the background, and the shell starts anew after an update.
 
 ## Extensions
 

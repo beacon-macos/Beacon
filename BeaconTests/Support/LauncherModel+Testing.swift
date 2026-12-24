@@ -19,7 +19,7 @@ extension LauncherModel {
             applications: applications ?? ApplicationIndex(discoverApplications: { [] }),
             calculations: CalculationSearch(exchangeRates: exchangeRates ?? ExchangeRates(), locale: locale),
             clipboardHistory: clipboardHistory ?? ClipboardHistory(defaults: defaults),
-            terminal: terminal ?? TerminalSession(history: TerminalHistory(defaults: defaults)),
+            terminal: terminal ?? .isolated(),
             extensions: extensions ?? ExtensionManager(),
             updater: updater ?? Updater(defaults: defaults),
             workspace: workspace

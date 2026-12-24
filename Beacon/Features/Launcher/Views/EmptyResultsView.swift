@@ -90,7 +90,7 @@ struct EmptyResultsView: View {
                 ? noResults(orWhenQueryIsEmpty: "Text you copy appears here")
                 : "Clipboard history is off"
         case .terminal:
-            "Type a command and press Return"
+            ""
         }
     }
 

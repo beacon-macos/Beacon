@@ -16,9 +16,8 @@ struct ResultOption: Hashable {
         case extensionAction(ExtensionAction)
         case openFolder(URL, application: String)
         case leaveTerminal
-        case stopTerminalCommand
+        case stopTerminalProgram
         case clearTerminal
-        case deleteCommandHistory
     }
 
     let title: String
