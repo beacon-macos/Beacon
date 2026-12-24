@@ -30,9 +30,11 @@ struct ResultRow: View {
                 }
 
                 if isSelected {
-                    Text("↵")
-                        .font(.beacon(12, weight: .semibold))
+                    // A symbol, because the font draws "↵" below the middle of the row.
+                    Image(systemName: "return")
+                        .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(Color.beaconAccent(scheme))
+                        .accessibilityHidden(true)
                 }
             }
             .modifier(RowChrome(isSelected: isSelected, scheme: scheme))
