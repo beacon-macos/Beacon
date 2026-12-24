@@ -5,7 +5,6 @@
 //  Created by Denys Yazan on 22.08.2026.
 //
 
-import AppKit
 import SwiftUI
 
 @main
@@ -14,18 +13,11 @@ struct BeaconApp: App {
 
     var body: some Scene {
         MenuBarExtra("Beacon", systemImage: "sparkle.magnifyingglass") {
-            Button("Open Beacon") {
-                appDelegate.showLauncher()
-            }
-            .keyboardShortcut(" ", modifiers: [.command])
-            Divider()
-            Button("Settings…") {
-                appDelegate.showSettings()
-            }
-            Button("Quit") {
-                NSApp.terminate(nil)
-            }
-            .keyboardShortcut("q", modifiers: [.command])
+            MenuBarMenu(
+                shortcuts: appDelegate.shortcuts,
+                onOpenLauncher: appDelegate.showLauncher,
+                onOpenSettings: appDelegate.showSettings
+            )
         }
         .commands {
             CommandGroup(replacing: .appSettings) {

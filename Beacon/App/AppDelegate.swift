@@ -17,6 +17,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var timers: [Timer] = []
     private var isDuplicateInstance = false
 
+    var shortcuts: ShortcutSettings { dependencies.shortcuts }
+
     func showLauncher() {
         launcherController.toggle()
     }
