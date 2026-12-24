@@ -65,7 +65,7 @@ The PKG provides a guided installer, while the ZIP contains the standalone appli
 | `⌘K` | Add the selected result to your favorites, or remove it |
 | `⌥↑` `⌥↓` | Rearrange favorites |
 | `⌘⌫` | Delete the selected clipboard item, or uninstall the selected extension |
-| `⌘I` | Show or hide the permissions of the selected extension |
+| `→` `←` | Move through the buttons of the selected extension, and press one with `Return` |
 | `Esc` | Go back, or dismiss Beacon |
 
 ## Calculator and currencies
@@ -103,7 +103,7 @@ Beacon skips passwords and other items that apps such as password managers mark 
 
 ## Extensions
 
-Extensions add commands to the launcher. Manage them on the launcher's **Extensions** page: search for **Manage Extensions**, or click **Manage Extensions** in Beacon Settings. Press `Return` to install or update the selected extension, `⌘⌫` to uninstall it, `⌘I` to show its permissions, and `Esc` to go back. Beacon downloads extensions from the [dhkey/extensions](https://github.com/dhkey/extensions) repository, which also documents how to write one.
+Extensions add commands to the launcher. Manage them on the launcher's **Extensions** page: search for **Manage Extensions**, or click **Manage Extensions** in Beacon Settings. Press `Return` to install or update the selected extension, `⌘⌫` to uninstall it, `→` to reach its buttons, such as the one that shows its permissions, and `Esc` to go back. Beacon downloads extensions from the [dhkey/extensions](https://github.com/dhkey/extensions) repository, which also documents how to write one.
 
 <p align="center">
   <picture>

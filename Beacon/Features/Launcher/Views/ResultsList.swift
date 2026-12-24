@@ -41,11 +41,13 @@ struct ResultsList: View {
         let isSelected = !model.isSettingsButtonSelected && index == model.selectedIndex
         if case .extensionListing(let listing) = result.target {
             let isShowingPermissions = model.listingIDShowingPermissions == listing.id
+            let selectedButton = isSelected ? model.selectedExtensionButton : nil
             ExtensionListingRow(
                 listing: listing,
                 icon: result.icon,
                 symbolName: result.symbolName,
                 isSelected: isSelected,
+                selectedButton: selectedButton,
                 isBusy: model.extensions.busyExtensionIDs.contains(listing.id),
                 isUpdateAvailable: model.extensions.isUpdateAvailable(for: listing.id),
                 isShowingPermissions: isShowingPermissions,
@@ -62,6 +64,7 @@ struct ResultsList: View {
             if isShowingPermissions {
                 ExtensionPermissionsView(
                     listing: listing,
+                    isInstallSelected: selectedButton == .install,
                     applicationName: { model.applicationName(for: $0) },
                     scheme: scheme,
                     onInstall: { model.installOrUpdate(listing) }

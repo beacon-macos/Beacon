@@ -30,13 +30,12 @@ struct LauncherFooter: View {
             KeyHint("↩", action: returnAction, scheme: scheme)
         case .extensions:
             if let listing = model.selectedExtensionListing {
-                if let installAction = installAction(for: listing) {
-                    KeyHint("↩", action: installAction, scheme: scheme)
+                if let returnAction = returnAction(for: listing) {
+                    KeyHint("↩", action: returnAction, scheme: scheme)
                 }
                 if listing.isInstalled {
                     KeyHint("⌘", "⌫", action: "uninstall", scheme: scheme)
                 }
-                KeyHint("⌘", "I", action: "permissions", scheme: scheme)
             }
         case .clipboardHistory:
             if !model.results.isEmpty {
@@ -82,8 +81,15 @@ struct LauncherFooter: View {
         }
     }
 
-    private func installAction(for listing: ExtensionManager.Listing) -> String? {
-        if !listing.isInstalled { return "install" }
-        return model.extensions.isUpdateAvailable(for: listing.id) ? "update" : nil
+    private func returnAction(for listing: ExtensionManager.Listing) -> String? {
+        switch model.selectedExtensionButton {
+        case .permissions:
+            return model.listingIDShowingPermissions == listing.id ? "hide permissions" : "show permissions"
+        case .uninstall:
+            return "uninstall"
+        case .install, nil:
+            if !listing.isInstalled { return "install" }
+            return model.extensions.isUpdateAvailable(for: listing.id) ? "update" : nil
+        }
     }
 }

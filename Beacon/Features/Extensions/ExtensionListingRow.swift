@@ -7,6 +7,8 @@ struct ExtensionListingRow: View {
     let icon: NSImage?
     let symbolName: String
     let isSelected: Bool
+    /// The button that Return presses, or `nil` when it acts on the row.
+    let selectedButton: ExtensionButton?
     let isBusy: Bool
     let isUpdateAvailable: Bool
     let isShowingPermissions: Bool
@@ -33,22 +35,25 @@ struct ExtensionListingRow: View {
                     BeaconTag(title: "installed", scheme: scheme)
                 }
                 permissionsButton
+                    .modifier(ButtonSelection(isSelected: selectedButton == .permissions, scheme: scheme))
                 // The permissions have the button themselves while they wait for a confirmation.
                 let isConfirming = isShowingPermissions && listing.needsApproval
                 if isUpdateAvailable, !isConfirming {
                     Button("Update", action: onInstall)
+                        .modifier(ButtonSelection(isSelected: selectedButton == .install, scheme: scheme))
                         .accessibilityIdentifier("updateExtensionButton")
                 }
                 if listing.isInstalled {
                     Button("Uninstall", action: onUninstall)
+                        .modifier(ButtonSelection(isSelected: selectedButton == .uninstall, scheme: scheme))
                         .accessibilityIdentifier("uninstallExtensionButton")
                 } else if !isConfirming {
                     Button("Install", action: onInstall)
+                        .modifier(ButtonSelection(isSelected: selectedButton == .install, scheme: scheme))
                         .accessibilityIdentifier("installExtensionButton")
                 }
             }
         }
-        .buttonStyle(BeaconButtonStyle(scheme: scheme))
         .modifier(RowChrome(isSelected: isSelected, scheme: scheme))
         .onTapGesture(perform: onSelect)
         .onContinuousHover { phase in
@@ -64,6 +69,11 @@ struct ExtensionListingRow: View {
     /// Says so when the update asks for more than the installed version, because that is easy to miss.
     private var permissionsButton: some View {
         let asksForMore = !listing.addedPermissions.isEmpty
+        let color = if selectedButton == .permissions {
+            Color.beaconCanvas(scheme)
+        } else {
+            asksForMore || isShowingPermissions ? Color.beaconAccent(scheme) : Color.beaconInk(scheme)
+        }
         return Button(action: onTogglePermissions) {
             HStack(spacing: 6) {
                 Image(systemName: isShowingPermissions ? "lock.shield.fill" : "lock.shield")
@@ -71,13 +81,23 @@ struct ExtensionListingRow: View {
                     Text("New permissions")
                 }
             }
-            .foregroundStyle(
-                asksForMore || isShowingPermissions ? Color.beaconAccent(scheme) : Color.beaconInk(scheme)
-            )
+            .foregroundStyle(color)
         }
-        .help(isShowingPermissions ? "Hide permissions (⌘I)" : "Show permissions (⌘I)")
+        .help(isShowingPermissions ? "Hide permissions" : "Show permissions")
         .accessibilityLabel(asksForMore ? "New permissions" : "Permissions")
         .accessibilityValue(isShowingPermissions ? "Shown" : "Hidden")
         .accessibilityIdentifier("extensionPermissionsButton")
+    }
+}
+
+/// Fills the button that the arrow keys have reached.
+private struct ButtonSelection: ViewModifier {
+    let isSelected: Bool
+    let scheme: ColorScheme
+
+    func body(content: Content) -> some View {
+        content
+            .buttonStyle(BeaconButtonStyle(isSelected: isSelected, scheme: scheme))
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

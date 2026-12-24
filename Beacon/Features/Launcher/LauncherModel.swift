@@ -22,6 +22,8 @@ final class LauncherModel {
     private(set) var results: [LauncherResult] = []
     private(set) var selectedIndex = 0
     private(set) var isSettingsButtonSelected = false
+    /// The highlighted button of the selected extension, or `nil` when its whole row is highlighted.
+    private(set) var selectedExtensionButton: ExtensionButton?
     /// The extension whose permissions are shown below its row on the Extensions page.
     private(set) var listingIDShowingPermissions: String?
 
@@ -161,6 +163,7 @@ extension LauncherModel {
     }
 
     private func rebuildResults() {
+        let previousListingID = selectedExtensionListing?.id
         results = switch page {
         case .home: isQueryBlank ? favoriteResults() : matchingResults()
         case .extensionCommand(let session): SearchMatcher.filtered(session.items, by: normalizedQuery)
@@ -168,6 +171,13 @@ extension LauncherModel {
         case .clipboardHistory: clipboardHistory.entries(matching: query).map(clipboardResults.result)
         }
         selectedIndex = min(selectedIndex, max(results.count - 1, 0))
+
+        // Return must not press a button of an extension that took the place of the selected one.
+        let listing = selectedExtensionListing
+        if let selectedExtensionButton,
+           listing?.id != previousListingID || !extensionButtons(of: listing).contains(selectedExtensionButton) {
+            self.selectedExtensionButton = nil
+        }
     }
 
     private func favoriteResults() -> [LauncherResult] {
@@ -211,6 +221,7 @@ extension LauncherModel {
     /// Moves through the results and then to the settings button below them.
     func moveSelection(by offset: Int) {
         guard offset != 0 else { return }
+        selectedExtensionButton = nil
         guard !results.isEmpty else {
             if offset > 0 {
                 isSettingsButtonSelected = true
@@ -228,11 +239,13 @@ extension LauncherModel {
         guard results.indices.contains(index) else { return }
         selectedIndex = index
         isSettingsButtonSelected = false
+        selectedExtensionButton = nil
     }
 
     private func selectFirstResult() {
         selectedIndex = 0
         isSettingsButtonSelected = false
+        selectedExtensionButton = nil
     }
 }
 
@@ -280,6 +293,8 @@ extension LauncherModel {
     func runSelected() {
         if isSettingsButtonSelected {
             openSettings()
+        } else if let selectedExtensionButton, let listing = selectedExtensionListing {
+            press(selectedExtensionButton, of: listing)
         } else if let selectedResult {
             run(selectedResult)
         }
@@ -373,11 +388,33 @@ extension LauncherModel {
         listingIDShowingPermissions = listingIDShowingPermissions == listing.id ? nil : listing.id
     }
 
+    /// Moves from the selected extension's row through its buttons and back. Returns whether the key was used.
     @discardableResult
-    func togglePermissionsForSelection() -> Bool {
-        guard let listing = selectedExtensionListing else { return false }
-        togglePermissions(of: listing)
+    func moveExtensionButtonSelection(by offset: Int) -> Bool {
+        let buttons = extensionButtons(of: selectedExtensionListing)
+        // The row itself comes before its first button.
+        let currentPosition = selectedExtensionButton.flatMap(buttons.firstIndex) ?? -1
+        let nextPosition = currentPosition + offset
+        guard !buttons.isEmpty, nextPosition >= -1 else { return false }
+        selectedExtensionButton = nextPosition == -1 ? nil : buttons[min(nextPosition, buttons.count - 1)]
         return true
+    }
+
+    /// The buttons in the order they appear on screen.
+    private func extensionButtons(of listing: ExtensionManager.Listing?) -> [ExtensionButton] {
+        guard let listing, !extensions.busyExtensionIDs.contains(listing.id) else { return [] }
+        guard listing.isInstalled else { return [.permissions, .install] }
+        guard extensions.isUpdateAvailable(for: listing.id) else { return [.permissions, .uninstall] }
+        let isConfirming = listing.needsApproval && listingIDShowingPermissions == listing.id
+        return isConfirming ? [.permissions, .uninstall, .install] : [.permissions, .install, .uninstall]
+    }
+
+    private func press(_ button: ExtensionButton, of listing: ExtensionManager.Listing) {
+        switch button {
+        case .permissions: togglePermissions(of: listing)
+        case .install: installOrUpdate(listing)
+        case .uninstall: uninstallSelectedExtension()
+        }
     }
 
     func applicationName(for bundleIdentifier: String) -> String? {
@@ -443,6 +480,7 @@ extension LauncherModel {
             return
         }
         listingIDShowingPermissions = nil
+        selectedExtensionButton = nil
         Task { await extensions.install(listing.id) }
     }
 }

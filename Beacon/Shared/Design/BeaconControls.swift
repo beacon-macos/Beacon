@@ -123,35 +123,43 @@ struct BeaconErrorMessage: View {
 }
 
 struct BeaconButtonStyle: ButtonStyle {
+    /// Whether the button is the one that the keyboard presses.
+    var isSelected = false
     let scheme: ColorScheme
 
     func makeBody(configuration: Configuration) -> some View {
-        StyledButton(configuration: configuration, scheme: scheme)
+        StyledButton(configuration: configuration, isSelected: isSelected, scheme: scheme)
     }
 
     private struct StyledButton: View {
         @Environment(\.isEnabled) private var isEnabled
         @State private var isHovered = false
         let configuration: Configuration
+        let isSelected: Bool
         let scheme: ColorScheme
 
         var body: some View {
             configuration.label
                 .font(.beacon(11.5))
-                .foregroundStyle(Color.beaconInk(scheme))
+                .foregroundStyle(isSelected ? Color.beaconCanvas(scheme) : Color.beaconInk(scheme))
                 .lineLimit(1)
                 .padding(.horizontal, 10)
                 .frame(height: 24)
-                .background(isHovered || configuration.isPressed ? Color.beaconSelection(scheme) : .clear)
+                .background(background)
                 .overlay(
                     Rectangle().strokeBorder(
-                        configuration.isPressed ? Color.beaconAccent(scheme) : Color.beaconBorder(scheme)
+                        isSelected || configuration.isPressed ? Color.beaconAccent(scheme) : Color.beaconBorder(scheme)
                     )
                 )
                 .contentShape(Rectangle())
                 .opacity(isEnabled ? 1 : 0.45)
                 .fixedSize()
                 .onHover { isHovered = $0 && isEnabled }
+        }
+
+        private var background: Color {
+            if isSelected { return .beaconAccent(scheme) }
+            return isHovered || configuration.isPressed ? .beaconSelection(scheme) : .clear
         }
     }
 }
