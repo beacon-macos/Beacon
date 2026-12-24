@@ -19,17 +19,21 @@ struct BeaconApp: App {
             }
             .keyboardShortcut(" ", modifiers: [.command])
             Divider()
-            SettingsLink {
-                Text("Settings…")
+            Button("Settings…") {
+                appDelegate.showSettings()
             }
             Button("Quit") {
                 NSApp.terminate(nil)
             }
             .keyboardShortcut("q", modifiers: [.command])
         }
-
-        Settings {
-            SettingsView(model: appDelegate.model)
+        .commands {
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings…") {
+                    appDelegate.showSettings()
+                }
+                .keyboardShortcut(",", modifiers: [.command])
+            }
         }
     }
 }
@@ -42,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let updateCheckInterval: TimeInterval = 6 * 60 * 60
 
     private var panelController: LauncherPanelController?
+    private lazy var settingsController = SettingsWindowController(model: model)
     private var applicationIndexTimer: Timer?
     private var updateCheckTimer: Timer?
     private let hotKeyManager = GlobalHotKeyManager()
@@ -79,6 +84,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.onDismiss = { [weak self] in
             self?.panelController?.hide()
         }
+        model.onOpenSettings = { [weak self] in
+            self?.showSettings()
+        }
         hotKeyManager.onPressed = { [weak self] in
             self?.showLauncher()
         }
@@ -109,7 +117,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 #endif
-        if !CommandLine.arguments.contains(Updater.backgroundRelaunchArgument) {
+        if !Self.isRunningUnitTests, !CommandLine.arguments.contains(Updater.backgroundRelaunchArgument) {
             showLauncher()
         }
     }
@@ -130,6 +138,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func showLauncher() {
         panelController?.toggle()
+    }
+
+    func showSettings() {
+        settingsController.show()
     }
 
     /// Relaunches into an automatically downloaded update only while Beacon is not in use.

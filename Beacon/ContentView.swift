@@ -9,7 +9,6 @@ import AppKit
 import SwiftUI
 
 struct ContentView: View {
-    @Environment(\.openSettings) private var openSettings
     @Bindable var model: LauncherModel
     @FocusState private var searchFocused: Bool
     @State private var lastPointerLocation: NSPoint?
@@ -21,23 +20,24 @@ struct ContentView: View {
     var body: some View {
         VStack(spacing: 0) {
             searchBar
-            Divider().opacity(0.65)
+            BeaconRule(scheme: scheme)
             if model.isShowingExtensions {
                 extensionsNotice
-                Divider().opacity(0.65)
+                BeaconRule(scheme: scheme)
             }
             results
-            Divider().opacity(0.65)
+            BeaconRule(scheme: scheme)
             footer
         }
         .frame(width: 720, height: 500)
         .background(Color.beaconCanvas(scheme))
+        .overlay {
+            Rectangle()
+                .strokeBorder(Color.beaconBorder(scheme))
+                .allowsHitTesting(false)
+        }
         .animation(.easeInOut(duration: 0.25), value: scheme)
         .task {
-            model.onOpenSettings = {
-                NSApp.activate(ignoringOtherApps: true)
-                openSettings()
-            }
             await focusSearch()
         }
         .onReceive(NotificationCenter.default.publisher(for: .beaconDidShow)) { _ in
@@ -94,10 +94,12 @@ struct ContentView: View {
     }
 
     private var searchBar: some View {
-        HStack(spacing: 14) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(Color.beaconInk(scheme))
+        HStack(spacing: 10) {
+            Image(systemName: "chevron.right")
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(Color.beaconAccent(scheme))
+                .frame(width: 20)
+                .accessibilityHidden(true)
 
             if let session = model.commandSession {
                 pageChip(
@@ -127,14 +129,15 @@ struct ContentView: View {
 
             TextField(searchPlaceholder, text: $model.query)
                 .textFieldStyle(.plain)
-                .font(.system(size: 22, weight: .medium, design: .rounded))
+                .font(.beacon(16))
                 .foregroundStyle(Color.beaconInk(scheme))
+                .tint(Color.beaconAccent(scheme))
                 .focused($searchFocused)
                 .onSubmit { runCurrentSelection() }
                 .accessibilityIdentifier("launcherSearchField")
         }
-        .padding(.horizontal, 22)
-        .frame(height: 72)
+        .padding(.horizontal, 14)
+        .frame(height: 52)
     }
 
     private var searchPlaceholder: String {
@@ -158,20 +161,20 @@ struct ContentView: View {
                     Image(nsImage: icon)
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 18, height: 18)
+                        .frame(width: 16, height: 16)
                 } else {
                     Image(systemName: symbolName)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 11))
                 }
                 Text(title)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.beacon(12, weight: .medium))
                     .lineLimit(1)
             }
-            .foregroundStyle(Color.beaconInk(scheme))
+            .foregroundStyle(Color.beaconAccent(scheme))
             .padding(.horizontal, 8)
-            .frame(height: 28)
+            .frame(height: 26)
             .background(Color.beaconSelection(scheme))
-            .clipShape(RoundedRectangle(cornerRadius: 7))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .fixedSize()
@@ -190,31 +193,25 @@ struct ContentView: View {
                 )
                 Text("and can read your files. Install only extensions you trust.")
             }
-            .font(.system(size: 11.5))
+            .font(.beacon(10.5))
             .foregroundStyle(Color.beaconMuted(scheme))
+            .tint(Color.beaconAccent(scheme))
 
             if let errorMessage = extensionsErrorMessage {
                 HStack(spacing: 12) {
-                    Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Color.beaconErrorText(scheme))
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer()
+                    BeaconErrorMessage(message: errorMessage, scheme: scheme)
                     if model.extensions.errorMessage == nil {
                         Button("Try Again") {
                             model.refreshExtensionCatalog()
                         }
-                        .controlSize(.small)
+                        .buttonStyle(BeaconButtonStyle(scheme: scheme))
                     }
                 }
-                .padding(10)
-                .background(Color.beaconErrorBackground(scheme))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 22)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("extensionsNotice")
     }
@@ -230,28 +227,30 @@ struct ContentView: View {
         if model.results.isEmpty {
             VStack(spacing: 10) {
                 Image(systemName: emptyStateSymbol)
-                    .font(.system(size: 26, weight: .medium))
+                    .font(.system(size: 18))
                     .foregroundStyle(Color.beaconMuted(scheme))
                     .symbolEffect(.rotate, isActive: isLoadingResults)
                 Text(emptyStateTitle)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(Color.beaconMuted(scheme))
+                    .font(.beacon(13))
+                    .foregroundStyle(Color.beaconInk(scheme))
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 40)
                 if model.query.isEmpty && !model.isIndexing && !model.isShowingPage {
                     Text("Search for an app or command, then press ⌘K")
-                        .font(.system(size: 12))
+                        .font(.beacon(11.5))
                         .foregroundStyle(Color.beaconMuted(scheme))
                 }
                 if model.isShowingExtensions, model.query.isEmpty, isExtensionCatalogFailed {
                     Button("Try Again") {
                         model.refreshExtensionCatalog()
                     }
+                    .buttonStyle(BeaconButtonStyle(scheme: scheme))
                 }
                 if model.isShowingClipboardHistory, !model.clipboardHistory.isEnabled {
                     Button("Turn On Clipboard History") {
                         model.clipboardHistory.isEnabled = true
                     }
+                    .buttonStyle(BeaconButtonStyle(scheme: scheme))
                     .accessibilityIdentifier("turnOnClipboardHistoryButton")
                 }
             }
@@ -259,13 +258,13 @@ struct ContentView: View {
         } else {
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(spacing: 4) {
+                    LazyVStack(spacing: 0) {
                         ForEach(Array(model.results.enumerated()), id: \.element.id) { index, result in
                             resultRow(result, at: index)
                                 .id(result.id)
                         }
                     }
-                    .padding(10)
+                    .padding(.vertical, 6)
                 }
                 .onChange(of: model.selectedIndex) { _, index in
                     guard model.results.indices.contains(index) else { return }
@@ -315,51 +314,47 @@ struct ContentView: View {
             if model.isShowingExtensions {
                 if let listing = model.selectedExtensionListing {
                     if let title = installActionTitle(for: listing) {
-                        Label(title, systemImage: "return")
+                        KeyHint("↩", action: title.lowercased(), scheme: scheme)
                     }
-                    Label("Navigate", systemImage: "arrow.up.arrow.down")
                     if listing.isInstalled {
-                        Label("Uninstall ⌘⌫", systemImage: "trash")
+                        KeyHint("⌘", "⌫", action: "uninstall", scheme: scheme)
                     }
-                } else {
-                    Label("Navigate", systemImage: "arrow.up.arrow.down")
                 }
-                Label("Back esc", systemImage: "escape")
             } else if model.isShowingClipboardHistory {
                 if !model.results.isEmpty {
-                    Label(returnActionTitle, systemImage: "return")
-                    Label("Navigate", systemImage: "arrow.up.arrow.down")
-                    Label("Delete ⌘⌫", systemImage: "trash")
+                    KeyHint("↩", action: returnActionTitle.lowercased(), scheme: scheme)
+                    KeyHint("⌘", "⌫", action: "delete", scheme: scheme)
                 }
-                Label("Back esc", systemImage: "escape")
             } else {
-                Label(returnActionTitle, systemImage: "return")
-                Label("Navigate", systemImage: "arrow.up.arrow.down")
+                KeyHint("↩", action: returnActionTitle.lowercased(), scheme: scheme)
                 if model.commandSession == nil {
-                    Label("Favorite ⌘K", systemImage: "star")
-                    Text("Hold ⌥ and press ↑↓ to rearrange")
-                } else {
-                    Label("Back esc", systemImage: "escape")
+                    KeyHint("⌘", "K", action: "favorite", scheme: scheme)
                 }
+            }
+            if model.isShowingPage {
+                KeyHint("esc", action: "back", scheme: scheme)
             }
             Spacer()
             Button {
                 model.openSettings()
             } label: {
-                Label("Settings", systemImage: "gearshape")
-                    .padding(.horizontal, 8)
-                    .frame(height: 26)
-                    .background(model.isSettingsButtonSelected ? Color.beaconSelection(scheme) : .clear)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                Text("settings")
+                    .foregroundStyle(
+                        model.isSettingsButtonSelected ? Color.beaconCanvas(scheme) : Color.beaconMuted(scheme)
+                    )
+                    .padding(.horizontal, 14)
+                    .frame(maxHeight: .infinity)
+                    .background(model.isSettingsButtonSelected ? Color.beaconAccent(scheme) : .clear)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Settings")
             .accessibilityIdentifier("openSettingsButton")
             .accessibilityAddTraits(model.isSettingsButtonSelected ? .isSelected : [])
         }
-        .font(.system(size: 11, weight: .medium))
-        .foregroundStyle(Color.beaconMuted(scheme))
-        .padding(.horizontal, 18)
-        .frame(height: 38)
+        .font(.beacon(11))
+        .padding(.leading, 14)
+        .frame(height: 34)
     }
 
     private func resultIdentifier(for result: LauncherResult) -> String {
@@ -462,58 +457,31 @@ private struct ResultRow: View {
 
     var body: some View {
         Button(action: onRun) {
-            HStack(spacing: 13) {
+            HStack(spacing: 10) {
                 ResultIcon(icon: result.icon, symbolName: result.symbolName, tint: result.tint, scheme: scheme)
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(result.title)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Color.beaconInk(scheme))
-                        .lineLimit(1)
-                    Text(result.subtitle)
-                        .font(.system(size: 12, weight: .regular))
-                        .foregroundStyle(Color.beaconMuted(scheme))
-                        .lineLimit(1)
-                }
+                RowText(title: result.title, detail: result.subtitle, scheme: scheme)
 
                 Spacer(minLength: 12)
 
                 if result.isExtensionCommand {
-                    Label("Extension", systemImage: "puzzlepiece.extension")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(Color.beaconMuted(scheme))
-                        .padding(.horizontal, 7)
-                        .frame(height: 20)
-                        .background(Color.beaconKeycapBackground(scheme), in: Capsule())
-                        .overlay(Capsule().strokeBorder(Color.beaconKeycapBorder(scheme)))
+                    BeaconTag(title: "extension", scheme: scheme)
                 }
 
                 if isFavorite {
                     Image(systemName: "star.fill")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: 9))
                         .foregroundStyle(Color.beaconMuted(scheme))
                         .accessibilityLabel("Favorite")
                 }
 
                 if isSelected {
                     Text("↵")
-                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(Color.beaconMuted(scheme))
-                        .padding(.horizontal, 8)
-                        .frame(height: 24)
-                        .background(Color.beaconKeycapBackground(scheme))
-                        .clipShape(RoundedRectangle(cornerRadius: 5))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 5)
-                                .stroke(Color.beaconKeycapBorder(scheme), lineWidth: 1)
-                        }
+                        .font(.beacon(12, weight: .semibold))
+                        .foregroundStyle(Color.beaconAccent(scheme))
                 }
             }
-            .padding(.horizontal, 12)
-            .frame(height: 58)
-            .contentShape(Rectangle())
-            .background(isSelected ? Color.beaconSelection(scheme) : .clear)
-            .clipShape(RoundedRectangle(cornerRadius: 9))
+            .modifier(RowChrome(isSelected: isSelected, scheme: scheme))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -539,25 +507,10 @@ private struct ExtensionListingRow: View {
     let onUninstall: () -> Void
 
     var body: some View {
-        HStack(spacing: 13) {
+        HStack(spacing: 10) {
             ResultIcon(icon: icon, symbolName: symbolName, tint: .blue, scheme: scheme)
 
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(listing.name)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Color.beaconInk(scheme))
-                        .lineLimit(1)
-                    Text(listing.version)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color.beaconMuted(scheme))
-                }
-                Text(listing.description)
-                    .font(.system(size: 12, weight: .regular))
-                    .foregroundStyle(Color.beaconMuted(scheme))
-                    .lineLimit(1)
-                    .help(listing.description)
-            }
+            RowText(title: listing.name, note: listing.version, detail: listing.description, scheme: scheme)
 
             Spacer(minLength: 12)
 
@@ -566,13 +519,7 @@ private struct ExtensionListingRow: View {
                     .controlSize(.small)
             } else {
                 if listing.isInstalled {
-                    Label("Installed", systemImage: "checkmark")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(Color.beaconMuted(scheme))
-                        .padding(.horizontal, 7)
-                        .frame(height: 20)
-                        .background(Color.beaconKeycapBackground(scheme), in: Capsule())
-                        .overlay(Capsule().strokeBorder(Color.beaconKeycapBorder(scheme)))
+                    BeaconTag(title: "installed", scheme: scheme)
                 }
                 if isUpdateAvailable {
                     Button("Update", action: onInstall)
@@ -587,12 +534,8 @@ private struct ExtensionListingRow: View {
                 }
             }
         }
-        .controlSize(.small)
-        .padding(.horizontal, 12)
-        .frame(height: 58)
-        .contentShape(Rectangle())
-        .background(isSelected ? Color.beaconSelection(scheme) : .clear)
-        .clipShape(RoundedRectangle(cornerRadius: 9))
+        .buttonStyle(BeaconButtonStyle(scheme: scheme))
+        .modifier(RowChrome(isSelected: isSelected, scheme: scheme))
         .onTapGesture(perform: onSelect)
         .onContinuousHover { phase in
             if case .active = phase {
@@ -602,6 +545,58 @@ private struct ExtensionListingRow: View {
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("extensionListing")
+    }
+}
+
+/// A single line with the title first and the detail in the space that is left.
+private struct RowText: View {
+    let title: String
+    var note: String?
+    let detail: String
+    let scheme: ColorScheme
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(title)
+                .font(.beacon(13, weight: .medium))
+                .foregroundStyle(Color.beaconInk(scheme))
+                .layoutPriority(1)
+            if let note {
+                Text(note)
+                    .font(.beacon(11))
+                    .foregroundStyle(Color.beaconMuted(scheme))
+                    .fixedSize()
+            }
+            if !detail.isEmpty {
+                Text(detail)
+                    .font(.beacon(11.5))
+                    .foregroundStyle(Color.beaconMuted(scheme))
+                    .frame(minWidth: 140, alignment: .leading)
+                    .help(detail)
+            }
+        }
+        .lineLimit(1)
+    }
+}
+
+/// Full-width row with an accent bar on its leading edge while it is selected.
+private struct RowChrome: ViewModifier {
+    let isSelected: Bool
+    let scheme: ColorScheme
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 14)
+            .frame(height: 34)
+            .contentShape(Rectangle())
+            .background(isSelected ? Color.beaconSelection(scheme) : .clear)
+            .overlay(alignment: .leading) {
+                if isSelected {
+                    Rectangle()
+                        .fill(Color.beaconAccent(scheme))
+                        .frame(width: 2)
+                }
+            }
     }
 }
 
@@ -617,79 +612,13 @@ private struct ResultIcon: View {
                 Image(nsImage: icon)
                     .resizable()
                     .scaledToFit()
-                    .padding(4)
             } else {
                 Image(systemName: symbolName)
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Color.beaconInk(scheme))
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.beaconTint(tint, scheme))
             }
         }
-        .frame(width: 38, height: 38)
-        .background(icon == nil ? Color.beaconTint(tint, scheme) : .clear)
-        .clipShape(RoundedRectangle(cornerRadius: 9))
-    }
-}
-
-extension NSColor {
-    static func beaconDynamic(light: NSColor, dark: NSColor) -> NSColor {
-        NSColor(name: nil) { appearance in
-            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
-        }
-    }
-}
-
-extension Color {
-    static func beaconCanvas(_ scheme: ColorScheme) -> Color {
-        scheme == .dark
-            ? Color(red: 0.102, green: 0.102, blue: 0.110)
-            : Color(red: 0.973, green: 0.969, blue: 0.953)
-    }
-
-    static func beaconInk(_ scheme: ColorScheme) -> Color {
-        scheme == .dark
-            ? Color(red: 0.93, green: 0.93, blue: 0.95)
-            : Color(red: 0.10, green: 0.10, blue: 0.095)
-    }
-
-    static func beaconMuted(_ scheme: ColorScheme) -> Color {
-        scheme == .dark
-            ? Color(red: 0.62, green: 0.62, blue: 0.65)
-            : Color(red: 0.43, green: 0.42, blue: 0.39)
-    }
-
-    static func beaconSelection(_ scheme: ColorScheme) -> Color {
-        scheme == .dark
-            ? Color(red: 0.22, green: 0.22, blue: 0.24)
-            : Color(red: 0.91, green: 0.925, blue: 0.90)
-    }
-
-    static func beaconKeycapBackground(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color.white.opacity(0.14) : Color.white.opacity(0.78)
-    }
-
-    static func beaconKeycapBorder(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color.white.opacity(0.12) : Color.black.opacity(0.07)
-    }
-
-    static func beaconTint(_ token: BeaconTint, _ scheme: ColorScheme) -> Color {
-        switch token {
-        case .blue:
-            return scheme == .dark
-                ? Color(red: 0.20, green: 0.24, blue: 0.28)
-                : Color(red: 0.90, green: 0.93, blue: 0.96)
-        case .green:
-            return scheme == .dark
-                ? Color(red: 0.18, green: 0.26, blue: 0.23)
-                : Color(red: 0.90, green: 0.94, blue: 0.92)
-        case .clay:
-            return scheme == .dark
-                ? Color(red: 0.27, green: 0.24, blue: 0.21)
-                : Color(red: 0.94, green: 0.91, blue: 0.88)
-        case .sand:
-            return scheme == .dark
-                ? Color(red: 0.28, green: 0.25, blue: 0.20)
-                : Color(red: 0.95, green: 0.92, blue: 0.88)
-        }
+        .frame(width: 20, height: 20)
     }
 }
 

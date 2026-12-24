@@ -17,21 +17,17 @@ permissions:
 concurrency:
   # Run master and tag builds one at a time so each release sees the tag created by the previous one.
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || 'release' }}
-  cancel-in-progress: false
+  # A new push to a pull request makes its earlier run obsolete.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build:
-    name: Build Beacon
+  test:
+    name: Run tests
     runs-on: macos-26
-    outputs:
-      release: ${{ steps.version.outputs.release }}
-      tag: ${{ steps.version.outputs.tag }}
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
 
       - name: Run unit tests
         run: |
@@ -43,6 +39,22 @@ jobs:
             -derivedDataPath test-build \
             -only-testing:BeaconTests \
             CODE_SIGNING_ALLOWED=NO
+
+  build:
+    name: Build Beacon
+    # Pull requests only run the tests; packages are built for master, tags, and manual runs.
+    if: github.event_name != 'pull_request'
+    needs: test
+    runs-on: macos-26
+    outputs:
+      release: ${{ steps.version.outputs.release }}
+      tag: ${{ steps.version.outputs.tag }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - name: Determine version
         id: version
