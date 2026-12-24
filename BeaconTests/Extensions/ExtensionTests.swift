@@ -246,7 +246,7 @@ struct ExtensionTests {
 
         #expect(model.results.map(\.title) == ["Test Extension"])
         #expect(model.selectedExtensionListing?.isInstalled == false)
-        #expect(!model.toggleFavoriteForSelection())
+        #expect(!model.chooseOption(.toggleFavorite))
         #expect(!model.canReorderFavoriteForSelection)
         #expect(!model.uninstallSelectedExtension())
 
@@ -451,7 +451,7 @@ struct ExtensionTests {
 
         #expect(model.results.map(\.title) == ["Alpha", "Beta"])
         #expect(!model.results.contains { $0.isExtensionCommand })
-        #expect(!model.toggleFavoriteForSelection())
+        #expect(!model.chooseOption(.toggleFavorite))
         #expect(!model.canReorderFavoriteForSelection)
 
         model.query = "beta"
@@ -464,6 +464,75 @@ struct ExtensionTests {
 
         model.goBack()
         #expect(dismissalCount == 1)
+    }
+
+    @Test @MainActor func itemsListTheOptionsOfTheirExtensionFirst() async throws {
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manager = try installedManager(in: root, script: """
+            beacon.registerCommand("open-recent", () => [
+              {
+                title: "Alpha",
+                action: { type: "open", target: "/tmp/alpha", application: "com.example.editor" },
+                options: [
+                  { title: "Open on Example", icon: { symbol: "globe" }, action: { type: "open", target: "https://example.com/alpha" } },
+                ],
+              },
+              { title: "Beta", action: { type: "open", target: "https://example.com/beta" } },
+            ]);
+            """)
+        let workspace = WorkspaceSpy()
+        let model = LauncherModel(
+            defaults: isolatedDefaults(named: #function),
+            extensions: manager,
+            workspace: workspace
+        )
+        model.runExtensionCommand(extensionID: "test", commandID: "open-recent")
+        try await waitUntilLoaded(model)
+
+        model.toggleOptions()
+        #expect(model.optionsMenu?.options.map(\.title) == ["Open on Example", "Show in Finder", "Copy Path"])
+        #expect(model.optionsMenu?.options.first?.symbolName == "globe")
+        model.runSelected()
+        #expect(workspace.openedURLs == [URL(string: "https://example.com/alpha")!])
+
+        model.moveSelection(by: 1)
+        model.toggleOptions()
+        #expect(model.optionsMenu?.options.map(\.title) == ["Copy Link"])
+    }
+
+    @Test func optionsMayOpenOnlyWhatThePermissionsList() {
+        #expect(throws: ExtensionError.self) {
+            try ExtensionRuntime.runCommand("open-recent", source: """
+                beacon.registerCommand("open-recent", () => [{
+                  title: "Alpha",
+                  action: { type: "open", target: "https://example.com/alpha" },
+                  options: [{ title: "Elsewhere", action: { type: "open", target: "https://example.org/alpha" } }],
+                }]);
+                """, access: Self.access)
+        }
+    }
+
+    @Test @MainActor func commandsAndListingsOfferToUninstallTheirExtension() throws {
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manager = try installedManager(in: root)
+        let model = LauncherModel(defaults: isolatedDefaults(named: #function), extensions: manager)
+
+        model.query = "open recent"
+        model.toggleOptions()
+        #expect(model.optionsMenu?.options.map(\.title) == ["Add to Favorites", "Uninstall Extension"])
+        model.closeOptions()
+
+        model.openExtensions()
+        model.toggleOptions()
+        #expect(model.optionsMenu?.options.map(\.title) == ["Show Permissions", "Uninstall Extension"])
+        model.runSelected()
+        #expect(model.listingIDShowingPermissions == "test")
+
+        #expect(model.chooseOption(.uninstallExtension(id: "test")))
+        #expect(manager.installed.isEmpty)
+        #expect(model.results.isEmpty)
     }
 
     @Test @MainActor func failingExtensionCommandShowsItsError() async throws {

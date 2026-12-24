@@ -11,7 +11,7 @@ struct KeyboardSettingsSection: View {
                 hints: [
                     ("Open selection", ["↩"]),
                     ("Move selection", ["↑", "↓"]),
-                    ("Toggle favorite", ["⌘", "K"]),
+                    ("Show options", ["⌘", "K"]),
                     ("Rearrange favorites", ["⌥", "↑", "↓"]),
                     ("Go back or close", ["esc"])
                 ],

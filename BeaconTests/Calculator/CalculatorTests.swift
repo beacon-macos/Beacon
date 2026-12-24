@@ -137,7 +137,7 @@ struct CalculatorTests {
         #expect(model.results.first?.title == "2+2 = 4")
         #expect(model.results.first?.target == .copy("4"))
         #expect(model.selectedIndex == 0)
-        #expect(!model.toggleFavoriteForSelection())
+        #expect(!model.chooseOption(.toggleFavorite))
 
         model.query = "1000 * 1.5="
         #expect(model.results.first?.title == "1000 * 1.5 = 1,500")

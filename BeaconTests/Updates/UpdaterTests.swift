@@ -156,7 +156,7 @@ struct UpdaterTests {
         model.query = "check for updates"
         #expect(model.results.first?.id == LauncherResultID.update)
         #expect(model.results.first?.target == .checkForUpdates)
-        #expect(!model.toggleFavoriteForSelection())
+        #expect(!model.chooseOption(.toggleFavorite))
 
         model.runSelected()
         try await waitUntil { updater.release != nil }
@@ -171,7 +171,7 @@ struct UpdaterTests {
         #expect(model.results.last?.subtitle == "Press Return to update and relaunch Beacon")
         #expect(model.results.last?.target == .update)
         model.selectResult(at: 2)
-        #expect(!model.toggleFavoriteForSelection())
+        #expect(!model.chooseOption(.toggleFavorite))
     }
 
     @Test @MainActor func automaticUpdateIsPreparedAndReplacesTheApplication() async throws {

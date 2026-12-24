@@ -1,6 +1,6 @@
 import AppKit
 
-/// Opens applications and files and looks up their icons, so features do not depend on `NSWorkspace` directly.
+/// Opens, shows, and deletes applications and files and looks up their icons, so features do not depend on `NSWorkspace` directly.
 @MainActor
 protocol Workspace {
     func open(_ url: URL)
@@ -8,6 +8,8 @@ protocol Workspace {
     /// The default application is not a safe substitute: it can run the file, as Terminal does with shell scripts.
     func open(_ url: URL, inApplication bundleIdentifier: String)
     func openApplication(at url: URL)
+    func showInFinder(_ url: URL)
+    func moveToTrash(_ url: URL) async throws
     func icon(forFile path: String) -> NSImage
     func icon(forApplication bundleIdentifier: String) -> NSImage?
     /// The name shown in the Finder, or `nil` when the application is not installed.
@@ -21,7 +23,7 @@ struct SystemWorkspace: Workspace {
 
     func open(_ url: URL, inApplication bundleIdentifier: String) {
         guard let applicationURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier) else {
-            NSWorkspace.shared.activateFileViewerSelecting([url])
+            showInFinder(url)
             return
         }
         NSWorkspace.shared.open(
@@ -34,6 +36,15 @@ struct SystemWorkspace: Workspace {
 
     func openApplication(at url: URL) {
         NSWorkspace.shared.openApplication(at: url, configuration: .init())
+    }
+
+    func showInFinder(_ url: URL) {
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
+    /// Works like the Finder: macOS asks for a password when the file belongs to another user.
+    func moveToTrash(_ url: URL) async throws {
+        _ = try await NSWorkspace.shared.recycle([url])
     }
 
     func icon(forFile path: String) -> NSImage {

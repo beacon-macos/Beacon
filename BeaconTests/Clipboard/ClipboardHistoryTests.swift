@@ -184,7 +184,7 @@ struct ClipboardHistoryTests {
         fixture.copy("beta")
 
         model.openClipboardHistory()
-        #expect(!model.toggleFavoriteForSelection())
+        #expect(!model.chooseOption(.toggleFavorite))
         model.query = "alp"
         #expect(model.results.map(\.title) == ["alpha"])
 
@@ -196,6 +196,12 @@ struct ClipboardHistoryTests {
         fixture.copy("gamma")
         model.query = ""
         #expect(model.results.map(\.title) == ["gamma", "beta"])
+
+        model.toggleOptions()
+        #expect(model.optionsMenu?.options.map(\.title) == ["Delete"])
+        model.runSelected()
+        #expect(model.optionsMenu == nil)
+        #expect(model.results.map(\.title) == ["beta"])
 
         model.goBack()
         #expect(!model.isShowingPage)

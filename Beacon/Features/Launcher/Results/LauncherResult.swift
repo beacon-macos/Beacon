@@ -30,7 +30,7 @@ enum LauncherTarget: Hashable {
     case extensions
     case url(URL)
     case extensionCommand(extensionID: String, commandID: String)
-    case extensionAction(ExtensionAction)
+    case extensionItem(ExtensionItem)
     case extensionListing(ExtensionManager.Listing)
     case clipboardHistory
     case clipboardEntry(ClipboardHistory.Entry)

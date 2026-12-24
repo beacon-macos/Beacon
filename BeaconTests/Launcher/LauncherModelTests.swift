@@ -7,7 +7,7 @@ struct LauncherModelTests {
         let defaults = isolatedDefaults(named: #function)
 
         let model = LauncherModel(defaults: defaults)
-        #expect(model.toggleFavoriteForSelection())
+        #expect(model.chooseOption(.toggleFavorite))
         #expect(model.results.isEmpty)
 
         let restoredModel = LauncherModel(defaults: defaults)
@@ -72,7 +72,7 @@ struct LauncherModelTests {
         let model = LauncherModel(defaults: defaults)
         model.query = "applications"
         #expect(model.results.first?.id == LauncherResultID.applications)
-        #expect(model.toggleFavoriteForSelection())
+        #expect(model.chooseOption(.toggleFavorite))
         model.query = ""
 
         #expect(model.results.map(\.id) == [LauncherResultID.settings, LauncherResultID.applications])
@@ -89,7 +89,7 @@ struct LauncherModelTests {
         model.query = "a query with no matching command"
 
         #expect(model.results.map(\.id) == [LauncherResultID.webSearch])
-        #expect(!model.toggleFavoriteForSelection())
+        #expect(!model.chooseOption(.toggleFavorite))
         #expect(model.favoriteIDs.isEmpty)
     }
 
@@ -139,7 +139,7 @@ struct LauncherModelTests {
 
         model.moveSelection(by: 1)
         #expect(model.isSettingsButtonSelected)
-        #expect(!model.toggleFavoriteForSelection())
+        #expect(!model.chooseOption(.toggleFavorite))
 
         model.runSelected()
 
