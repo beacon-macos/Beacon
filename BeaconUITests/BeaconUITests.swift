@@ -209,7 +209,7 @@ final class BeaconUITests: XCTestCase {
         XCTAssertTrue(chip.waitForExistence(timeout: 2))
         let fixtureListing = app.descendants(matching: .any)
             .matching(identifier: "extensionListing")
-            .containing(NSPredicate(format: "label == %@", "Fixture"))
+            .containing(NSPredicate(format: "label == %@", "Fixture 100"))
             .firstMatch
         XCTAssertTrue(fixtureListing.waitForExistence(timeout: 10))
         XCTAssertTrue(fixtureListing.buttons["uninstallExtensionButton"].exists)
@@ -217,6 +217,41 @@ final class BeaconUITests: XCTestCase {
         searchField.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(chip.waitForNonExistence(timeout: 2))
         XCTAssertTrue(searchField.exists)
+    }
+
+    @MainActor
+    func testRightArrowReachesTheButtonsOfTheSelectedExtension() throws {
+        let app = application(favoriteIDs: ["command:extensions"], extensionsDirectory: try fixtureExtensionsDirectory())
+        app.launch()
+
+        let searchField = app.textFields["launcherSearchField"]
+        XCTAssertTrue(searchField.waitForExistence(timeout: 2))
+        searchField.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(app.buttons["extensionsPageChip"].waitForExistence(timeout: 2))
+        searchField.click()
+        // Digits type the same in every keyboard layout.
+        searchField.typeText("100")
+
+        let permissionsButton = app.buttons["extensionPermissionsButton"]
+        let uninstallButton = app.buttons["uninstallExtensionButton"]
+        XCTAssertTrue(uninstallButton.waitForExistence(timeout: 2))
+        searchField.typeKey(.rightArrow, modifierFlags: [])
+        XCTAssertTrue(permissionsButton.isSelected)
+        searchField.typeKey(.return, modifierFlags: [])
+        XCTAssertEqual(permissionsButton.value as? String, "Shown")
+
+        searchField.typeKey(.rightArrow, modifierFlags: [])
+        XCTAssertTrue(uninstallButton.isSelected)
+        searchField.typeKey(.leftArrow, modifierFlags: [])
+        searchField.typeKey(.leftArrow, modifierFlags: [])
+        XCTAssertFalse(permissionsButton.isSelected)
+
+        // Back on the row, the arrows move through the query again.
+        searchField.typeKey(.leftArrow, modifierFlags: [])
+        searchField.typeKey(.rightArrow, modifierFlags: [])
+        XCTAssertFalse(permissionsButton.isSelected)
+        searchField.typeKey(.rightArrow, modifierFlags: [])
+        XCTAssertTrue(permissionsButton.isSelected)
     }
 
     private func application(favoriteIDs: [String], extensionsDirectory: URL? = nil) -> XCUIApplication {
@@ -239,7 +274,7 @@ final class BeaconUITests: XCTestCase {
 
         let manifest = """
             {
-              "id": "fixture", "name": "Fixture", "description": "UI test fixture", "version": "1.0.0",
+              "id": "fixture", "name": "Fixture 100", "description": "UI test fixture", "version": "1.0.0",
               "main": "main.js",
               "commands": [
                 { "id": "alpha", "title": "Zebra Fixture Alpha" },

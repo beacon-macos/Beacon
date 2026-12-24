@@ -4,6 +4,7 @@ import SwiftUI
 /// the extension cannot be installed without one.
 struct ExtensionPermissionsView: View {
     let listing: ExtensionManager.Listing
+    let isInstallSelected: Bool
     let applicationName: (String) -> String?
     let scheme: ColorScheme
     let onInstall: () -> Void
@@ -51,7 +52,8 @@ struct ExtensionPermissionsView: View {
                     .foregroundStyle(Color.beaconMuted(scheme))
                 Spacer()
                 Button(listing.isInstalled ? "Allow and Update" : "Allow and Install", action: onInstall)
-                    .buttonStyle(BeaconButtonStyle(scheme: scheme))
+                    .buttonStyle(BeaconButtonStyle(isSelected: isInstallSelected, scheme: scheme))
+                    .accessibilityAddTraits(isInstallSelected ? .isSelected : [])
                     .accessibilityIdentifier("allowExtensionButton")
             }
         }

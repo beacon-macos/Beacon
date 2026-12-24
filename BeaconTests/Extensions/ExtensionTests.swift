@@ -308,21 +308,73 @@ struct ExtensionTests {
         let root = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         let model = LauncherModel(defaults: isolatedDefaults(named: #function), extensions: try installedManager(in: root))
-        #expect(!model.togglePermissionsForSelection())
 
         model.presentExtensions()
         #expect(model.listingIDShowingPermissions == nil)
-        #expect(model.togglePermissionsForSelection())
+        model.moveExtensionButtonSelection(by: 1)
+        model.runSelected()
         #expect(model.listingIDShowingPermissions == "test")
-        #expect(model.togglePermissionsForSelection())
+        #expect(model.selectedExtensionButton == .permissions)
+        model.runSelected()
         #expect(model.listingIDShowingPermissions == nil)
 
-        model.togglePermissionsForSelection()
+        model.runSelected()
         model.goBack()
         #expect(model.listingIDShowingPermissions == nil)
         #expect(model.isShowingExtensions)
         model.goBack()
         #expect(!model.isShowingExtensions)
+    }
+
+    @Test @MainActor func arrowsMoveThroughTheButtonsOfTheSelectedExtension() throws {
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manager = try installedManager(in: root)
+        let model = LauncherModel(defaults: isolatedDefaults(named: #function), extensions: manager)
+        #expect(!model.moveExtensionButtonSelection(by: 1))
+
+        model.presentExtensions()
+        #expect(!model.moveExtensionButtonSelection(by: -1))
+        #expect(model.moveExtensionButtonSelection(by: 1))
+        #expect(model.selectedExtensionButton == .permissions)
+        #expect(model.moveExtensionButtonSelection(by: 1))
+        #expect(model.selectedExtensionButton == .uninstall)
+        #expect(model.moveExtensionButtonSelection(by: 1))
+        #expect(model.selectedExtensionButton == .uninstall)
+        #expect(model.moveExtensionButtonSelection(by: -1))
+        #expect(model.moveExtensionButtonSelection(by: -1))
+        #expect(model.selectedExtensionButton == nil)
+
+        model.moveExtensionButtonSelection(by: 1)
+        model.moveSelection(by: 1)
+        #expect(model.selectedExtensionButton == nil)
+        #expect(!model.moveExtensionButtonSelection(by: 1))
+
+        model.selectResult(at: 0)
+        model.moveExtensionButtonSelection(by: 1)
+        model.query = "test"
+        #expect(model.selectedExtensionButton == nil)
+
+        model.moveExtensionButtonSelection(by: 2)
+        model.runSelected()
+        #expect(manager.installed.isEmpty)
+        #expect(model.selectedExtensionButton == nil)
+    }
+
+    @Test @MainActor func buttonSelectionDoesNotMoveToAnotherExtension() async throws {
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let repository = root.appending(path: "repository", directoryHint: .isDirectory)
+        try publish(manifest(id: "other"), script: Self.script, version: "1.0.0", to: repository)
+        let manager = try installedManager(in: root, repository: repository)
+        let model = LauncherModel(defaults: isolatedDefaults(named: #function), extensions: manager)
+
+        model.openExtensions()
+        model.moveExtensionButtonSelection(by: 1)
+        #expect(model.selectedExtensionButton == .permissions)
+        try await waitUntil { model.results.count == 2 }
+        #expect(model.selectedExtensionListing?.id == "other")
+        #expect(model.selectedExtensionButton == nil)
     }
 
     @Test @MainActor func updatesThatAskForMoreWaitForAConfirmation() async throws {
@@ -344,9 +396,17 @@ struct ExtensionTests {
         #expect(manager.busyExtensionIDs.isEmpty)
         #expect(manager.installedExtension(withID: "test")?.manifest.version == "1.0.0")
 
+        // The button to confirm is below the row, after its other buttons.
+        model.moveExtensionButtonSelection(by: 1)
+        model.moveExtensionButtonSelection(by: 1)
+        #expect(model.selectedExtensionButton == .uninstall)
+        model.moveExtensionButtonSelection(by: 1)
+        #expect(model.selectedExtensionButton == .install)
+
         model.runSelected()
         try await waitUntil { manager.installedExtension(withID: "test")?.manifest.version == "1.1.0" }
         #expect(model.listingIDShowingPermissions == nil)
+        #expect(model.selectedExtensionButton == nil)
     }
 
     @Test @MainActor func presentingTheLauncherClosesTheExtensionsPage() throws {
