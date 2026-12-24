@@ -17,6 +17,12 @@ struct LauncherResult: Identifiable, Hashable {
         return false
     }
 
+    /// Every application has the same subtitle, so searching it would find all of them.
+    var searchableSubtitle: String {
+        if case .application = target { return "" }
+        return subtitle
+    }
+
     /// Results that exist only for the current query or release cannot be favorites.
     var canBeFavorite: Bool {
         ![LauncherResultID.webSearch, LauncherResultID.calculation, LauncherResultID.update].contains(id)
