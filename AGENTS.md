@@ -16,34 +16,37 @@ The project intentionally has no third-party dependencies.
 - Xcode 26 or later
 - Use the `Beacon` scheme in `Beacon.xcodeproj`
 
-## Important files
+## Architecture
 
-- `Beacon/BeaconApp.swift`: application lifecycle, menu-bar entry, and service wiring
-- `Beacon/BeaconStyle.swift`: shared palette, monospaced font, and square controls for the launcher and settings
-- `Beacon/ContentView.swift`: launcher interface, the extensions and clipboard history pages, and keyboard interaction
-- `Beacon/LauncherModel.swift`: indexing, search, selection, commands, and launching
-- `Beacon/LauncherPanelController.swift`: floating AppKit panel behavior
-- `Beacon/KeyboardShortcut.swift`: shortcut representation and global registration
-- `Beacon/SettingsWindowController.swift`: borderless settings window
-- `Beacon/SettingsView.swift`: appearance, shortcut, and clipboard history settings, and a link to the extensions page
-- `Beacon/Extension.swift`: extension manifest, catalog, item, and action models
-- `Beacon/ExtensionManager.swift`: installing, updating, and removing extensions from `beacon-macos/extensions`
-- `Beacon/ExtensionRuntime.swift`: JavaScriptCore runtime and host API for extension commands
-- `Beacon/Calculator.swift`: arithmetic evaluation and number formatting for the calculator result
-- `Beacon/ClipboardHistory.swift`: recording copied text, skipping private items, and saving the clipboard history
-- `Beacon/CurrencyConversion.swift`: currency conversion queries and currency names in every language
-- `Beacon/ExchangeRates.swift`: downloading and caching daily exchange rates
-- `Beacon/Updater.swift`: checking GitHub Releases, verifying and installing updates, and relaunching
-- `BeaconTests/BeaconTests.swift`, `BeaconTests/ExtensionTests.swift`, `BeaconTests/CalculatorTests.swift`, `BeaconTests/ClipboardHistoryTests.swift`, `BeaconTests/UpdaterTests.swift`: unit tests using Swift Testing
+The code is organized in vertical slices: everything a feature needs, from its logic to its launcher results and settings section, is in its folder.
+
+- `Beacon/App/`: the entry point, `AppDelegate`, and `AppDependencies`, the only place that creates services and connects them
+- `Beacon/Features/Launcher/`: `LauncherModel` (query, open page, selection, and running results), search ranking, favorites, the panel, and the launcher's views
+- `Beacon/Features/Applications/`: finding and indexing installed applications
+- `Beacon/Features/Calculator/`: arithmetic, currency conversion, and exchange rates
+- `Beacon/Features/Clipboard/`: recording, skipping private items, and saving the clipboard history
+- `Beacon/Features/Extensions/`: extension manifests, installing from `beacon-macos/extensions`, and the JavaScriptCore runtime with its host API
+- `Beacon/Features/Shortcuts/`: the global shortcut, its registration, and its recorder
+- `Beacon/Features/Appearance/`: the theme and its picker
+- `Beacon/Features/Updates/`: checking GitHub Releases, verifying and installing updates, and relaunching
+- `Beacon/Features/Settings/`: the settings window, its layout, and the sections that belong to no single feature
+- `Beacon/Shared/`: the palette, font, and controls, and `Workspace`, which wraps `NSWorkspace`
+- `BeaconTests/`: unit tests using Swift Testing, in the same folders as the features; `Support/` has shared helpers
 - `BeaconUITests/`: UI test target
-- `.github/workflows/build-and-release.yml`: CI builds and automatic releases on merges to `master`
+- `.github/workflows/build-and-release.yml`: CI tests, builds, and automatic releases on merges to `master`
+
+How the parts work together:
+
+- A feature describes what it offers as `LauncherResult`s. To add one, create its results in the feature's folder, add a `LauncherTarget` case for what running it does, and handle that case in `LauncherModel`.
+- Types receive their dependencies in `init` and do not reach for other services themselves. Create new services in `AppDependencies`.
+- Tests build a launcher with `LauncherModel(defaults:…)` from `BeaconTests/Support` and replace only the services they are about. `WorkspaceSpy` records what would be opened.
 
 ## Working rules
 
 - Read the relevant implementation and tests before changing behavior.
 - Name branches, commits, and pull requests as `CONTRIBUTING.md` specifies: `feat/theme-settings`, `feat(settings): add theme setting with light and dark appearances`.
 - Keep changes focused and preserve unrelated user modifications in the worktree.
-- Follow the style of the surrounding Swift code; do not add a new architecture, package, or dependency unless the task requires it.
+- Follow the style of the surrounding Swift code; keep to the architecture above, and do not add a package or dependency unless the task requires it.
 - Keep UI-bound mutable state and AppKit interactions on `@MainActor`.
 - Keep slow filesystem discovery and extension scripts away from the main actor.
 - Keep the extension host API in `ExtensionRuntime.swift` small and read-only; document any change to it in the `beacon-macos/extensions` CONTRIBUTING guide.
