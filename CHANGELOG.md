@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.12.0](https://github.com/dhkey/Beacon/compare/v1.11.0...v1.12.0) (2026-12-24)
+
+
+### Features
+
+* **settings:** split settings into tabs with keyboard navigation ([#28](https://github.com/dhkey/Beacon/issues/28)) ([23a42d9](https://github.com/dhkey/Beacon/commit/23a42d95b4b21e917615570694b04752c06bfa3b))
+* **updates:** publish signed releases automatically ([#29](https://github.com/dhkey/Beacon/issues/29)) ([0664005](https://github.com/dhkey/Beacon/commit/06640058233fc8155d669c6fd86dbab1d09b26ad))
+
 ## [1.11.0](https://github.com/dhkey/Beacon/compare/v1.10.0...v1.11.0) (2026-12-24)
 
 
