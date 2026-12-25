@@ -13,6 +13,9 @@ struct ExtensionSettingsPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             backButton
+            if installedExtension.hasLiveCommands {
+                triggerSection
+            }
             ForEach(installedExtension.settings) { setting in
                 section(for: setting)
             }
@@ -43,6 +46,36 @@ struct ExtensionSettingsPage: View {
         .accessibilityIdentifier("extensionSettingsBackButton")
     }
 
+    private var triggerSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsRow(
+                title: "Run commands",
+                detail: "After a short pause, or when you press Return.",
+                scheme: scheme
+            ) {
+                BeaconPicker(
+                    title: "Run commands",
+                    options: LiveCommandTrigger.allCases,
+                    selection: Binding { model.liveCommandTrigger } set: { model.select($0) },
+                    scheme: scheme,
+                    name: \.displayName
+                )
+                .accessibilityIdentifier("liveCommandTriggerPicker")
+                .settingsControl(.liveCommandTrigger, in: model)
+            }
+            error(of: ExtensionSettings.triggerID)
+        }
+    }
+
+    @ViewBuilder
+    private func error(of settingID: String) -> some View {
+        if let error = model.settingErrors[settingID] {
+            BeaconErrorMessage(message: error, scheme: scheme)
+                .padding(.top, 10)
+                .accessibilityIdentifier("extensionSettingError")
+        }
+    }
+
     private func section(for setting: ExtensionManifest.Setting) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsRow(title: setting.title, detail: detail(of: setting), scheme: scheme) {
@@ -60,11 +93,7 @@ struct ExtensionSettingsPage: View {
                     .accessibilityIdentifier("saveExtensionSettingButton")
                     .settingsControl(.saveExtensionSetting(id: setting.id), in: model)
             }
-            if let error = model.settingErrors[setting.id] {
-                BeaconErrorMessage(message: error, scheme: scheme)
-                    .padding(.top, 10)
-                    .accessibilityIdentifier("extensionSettingError")
-            }
+            error(of: setting.id)
         }
         // Keeps the outline of a selected control inside the scroll view.
         .padding(.bottom, 4)

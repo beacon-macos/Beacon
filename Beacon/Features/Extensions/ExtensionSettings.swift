@@ -1,11 +1,29 @@
 import Foundation
 import Observation
 
+/// What makes a live command run for the typed text.
+enum LiveCommandTrigger: String, CaseIterable, Identifiable {
+    case pause
+    case returnKey
+
+    var id: Self { self }
+
+    var displayName: String {
+        switch self {
+        case .pause: "After a pause"
+        case .returnKey: "On Return"
+        }
+    }
+}
+
 /// Remembers what the person entered in the settings of each extension. The addresses and secrets work like
 /// passwords, so only the person's own account can read the files.
 @MainActor
 @Observable
 final class ExtensionSettings {
+    /// Has a space, so no setting of an extension can have the same identifier.
+    static let triggerID = "live trigger"
+
     private var values: [String: [String: String]] = [:]
     private let directory: URL
 
@@ -30,6 +48,10 @@ final class ExtensionSettings {
     /// Whether every setting of the extension has a value.
     func isComplete(for installedExtension: InstalledExtension) -> Bool {
         values(for: installedExtension).count == installedExtension.settings.count
+    }
+
+    func trigger(ofExtension extensionID: String) -> LiveCommandTrigger {
+        values[extensionID]?[Self.triggerID].flatMap(LiveCommandTrigger.init) ?? .pause
     }
 
     /// Saves the value, or removes the saved one when it is `nil`.

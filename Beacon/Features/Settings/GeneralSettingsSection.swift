@@ -18,7 +18,13 @@ struct GeneralSettingsSection: View {
                 detail: "Choose how Beacon looks, or follow the system setting.",
                 scheme: scheme
             ) {
-                ThemePicker(theme: Binding { model.appearance.theme } set: { model.select($0) }, scheme: scheme)
+                BeaconPicker(
+                    title: "Theme",
+                    options: AppTheme.allCases,
+                    selection: Binding { model.appearance.theme } set: { model.select($0) },
+                    scheme: scheme,
+                    name: \.displayName
+                )
                     .accessibilityIdentifier("themePicker")
                     .settingsControl(.theme, in: model)
             }

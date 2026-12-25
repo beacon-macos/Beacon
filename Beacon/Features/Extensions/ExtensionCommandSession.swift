@@ -13,6 +13,8 @@ struct ExtensionCommandSession: Identifiable {
     let symbolName: String
     var items: [LauncherResult] = []
     var isLoading: Bool
+    /// Whether the typed text has not been used yet, because the person runs live commands with Return.
+    var isWaitingForReturn = false
     var errorMessage: String?
     /// Whether the person has used a result, so there is nothing to come back to.
     var isFinished = false

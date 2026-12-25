@@ -118,5 +118,7 @@ nonisolated struct InstalledExtension: Hashable, Identifiable, Sendable {
 
     var id: String { manifest.id }
     var settings: [ExtensionManifest.Setting] { manifest.settings ?? [] }
+    var hasLiveCommands: Bool { manifest.commands.contains { $0.live == true } }
+    var hasSettingsPage: Bool { !settings.isEmpty || hasLiveCommands }
     var scriptURL: URL { directory.appending(path: manifest.main) }
 }

@@ -17,6 +17,7 @@ enum SettingsControl: Hashable {
     case resetShortcut
     case manageExtensions
     case extensionSettings(id: String)
+    case liveCommandTrigger
     case extensionSetting(id: String)
     case saveExtensionSetting(id: String)
     case removeExtensionSetting(id: String)
@@ -73,14 +74,7 @@ final class SettingsModel {
     var controls: [SettingsControl] {
         switch tab {
         case .general: [.theme, .shortcut, .resetShortcut]
-        case .extensions where openExtension != nil:
-            (openExtension?.settings ?? []).flatMap { setting -> [SettingsControl] in
-                [
-                    .removeExtensionSetting(id: setting.id),
-                    .extensionSetting(id: setting.id),
-                    .saveExtensionSetting(id: setting.id)
-                ]
-            }
+        case .extensions where openExtension != nil: openExtension.map(controls) ?? []
         case .extensions: [.manageExtensions] + extensionsWithSettings.map { .extensionSettings(id: $0.id) }
         case .clipboard: [.clipboardHistory, .clearClipboardHistory]
         case .updates: [.automaticUpdates, .update]
@@ -88,8 +82,18 @@ final class SettingsModel {
         }
     }
 
+    private func controls(of installedExtension: InstalledExtension) -> [SettingsControl] {
+        (installedExtension.hasLiveCommands ? [.liveCommandTrigger] : []) + installedExtension.settings.flatMap { setting in
+            [
+                .removeExtensionSetting(id: setting.id),
+                .extensionSetting(id: setting.id),
+                .saveExtensionSetting(id: setting.id)
+            ]
+        }
+    }
+
     var extensionsWithSettings: [InstalledExtension] {
-        extensions.installed.filter { !$0.settings.isEmpty }
+        extensions.installed.filter(\.hasSettingsPage)
     }
 
     /// The extension whose settings are shown instead of the list of extensions.
@@ -109,7 +113,7 @@ final class SettingsModel {
     func openSettings(ofExtension id: String) {
         open(.extensions)
         openExtensionID = id
-        selectedControl = (firstEmptySetting ?? openExtension?.settings.first).map { .extensionSetting(id: $0.id) }
+        selectedControl = firstEmptySetting.map { .extensionSetting(id: $0.id) } ?? openExtension.flatMap { controls(of: $0).first }
     }
 
     /// Returns `false` when there is nothing to go back to.
@@ -151,7 +155,7 @@ final class SettingsModel {
         case .saveExtensionSetting(let id): !typedValue(of: id).isEmpty
         case .removeExtensionSetting(let id): savedValue(of: id) != nil
         case .update: !updater.isBusy
-        case .theme, .shortcut, .manageExtensions, .extensionSettings, .extensionSetting,
+        case .theme, .shortcut, .manageExtensions, .extensionSettings, .liveCommandTrigger, .extensionSetting,
              .clipboardHistory, .automaticUpdates: true
         }
     }
@@ -176,6 +180,10 @@ final class SettingsModel {
         case .resetShortcut: shortcuts.shortcut = .default
         case .manageExtensions: onManageExtensions()
         case .extensionSettings(let id): openSettings(ofExtension: id)
+        case .liveCommandTrigger:
+            let triggers = LiveCommandTrigger.allCases
+            let index = triggers.firstIndex(of: liveCommandTrigger)!
+            select(triggers[(index + 1) % triggers.count])
         case .extensionSetting(let id), .saveExtensionSetting(let id): saveTypedValue(of: id)
         case .removeExtensionSetting(let id): setValue(nil, of: id)
         case .clipboardHistory: clipboardHistory.isEnabled.toggle()
@@ -212,6 +220,21 @@ final class SettingsModel {
 // MARK: - Settings of an extension
 
 extension SettingsModel {
+    var liveCommandTrigger: LiveCommandTrigger {
+        openExtension.map { extensions.settings.trigger(ofExtension: $0.id) } ?? .pause
+    }
+
+    func select(_ trigger: LiveCommandTrigger) {
+        setValue(trigger.rawValue, of: ExtensionSettings.triggerID)
+    }
+
+    func moveLiveCommandTrigger(by offset: Int) {
+        let triggers = LiveCommandTrigger.allCases
+        let index = triggers.firstIndex(of: liveCommandTrigger)! + offset
+        guard triggers.indices.contains(index) else { return }
+        select(triggers[index])
+    }
+
     func savedValue(of settingID: String) -> String? {
         openExtension.flatMap { extensions.settings.values(for: $0)[settingID] }
     }

@@ -86,7 +86,8 @@ struct LauncherFooter: View {
     }
 
     private var returnAction: String {
-        switch model.selectedResult?.target {
+        if model.commandSession?.isWaitingForReturn == true { return "run" }
+        return switch model.selectedResult?.target {
         case .copy, .clipboardEntry: "copy"
         case .extensionItem(let item): returnAction(for: item.action)
         case .savedCommand: "run"

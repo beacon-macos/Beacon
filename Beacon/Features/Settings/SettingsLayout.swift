@@ -29,6 +29,7 @@ extension View {
     func settingsControl(_ control: SettingsControl, in model: SettingsModel) -> some View {
         let isSelected = model.selectedControl == control
         return disabled(!model.isEnabled(control))
+            .id(control)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
             .overlay {
                 if isSelected {

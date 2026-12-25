@@ -405,7 +405,7 @@ extension LauncherModel {
 
     private func settingsOptions(forExtension id: String) -> [ResultOption] {
         guard let installedExtension = extensions.installedExtension(withID: id),
-              !installedExtension.settings.isEmpty else { return [] }
+              installedExtension.hasSettingsPage else { return [] }
         return [ExtensionResults.settingsOption(forExtension: id)]
     }
 
@@ -475,6 +475,8 @@ extension LauncherModel {
             openSettings()
         } else if let selectedExtensionButton, let listing = selectedExtensionListing {
             press(selectedExtensionButton, of: listing)
+        } else if commandSession?.isWaitingForReturn == true {
+            runWaitingCommand()
         } else if let selectedResult {
             run(selectedResult)
         }
@@ -710,25 +712,41 @@ extension LauncherModel {
         commandSession.map { $0.isLive && $0.isLoading } ?? false
     }
 
-    /// Runs a live command for the typed text once the person pauses.
+    /// Whether the open live command runs for the typed text only when the person presses Return.
+    var runsCommandOnReturn: Bool {
+        guard let session = commandSession, session.isLive else { return false }
+        return extensions.settings.trigger(ofExtension: session.installedExtension.id) == .returnKey
+    }
+
+    /// Runs a live command for the typed text once the person pauses, or lets it wait for Return.
     private func refreshLiveCommand() {
         liveCommandTask?.cancel()
         guard var session = commandSession, session.isLive else { return }
 
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        session.isLoading = !text.isEmpty
+        session.isWaitingForReturn = runsCommandOnReturn && !text.isEmpty
+        session.isLoading = !session.isWaitingForReturn && !text.isEmpty
         session.errorMessage = nil
-        if text.isEmpty {
+        if !session.isLoading {
             session.items = []
         }
         page = .extensionCommand(session)
 
-        guard !text.isEmpty else { return }
+        guard session.isLoading else { return }
         liveCommandTask = Task {
             try? await Task.sleep(for: session.liveDelay)
             guard !Task.isCancelled else { return }
             await run(session, query: text)
         }
+    }
+
+    private func runWaitingCommand() {
+        guard var session = commandSession else { return }
+        session.isWaitingForReturn = false
+        session.isLoading = true
+        page = .extensionCommand(session)
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        liveCommandTask = Task { await run(session, query: text) }
     }
 
     private func run(_ session: ExtensionCommandSession, query: String? = nil) async {

@@ -196,10 +196,10 @@ struct ExtensionInputTests {
         #expect(!model.goBack())
     }
 
-    @Test @MainActor func extensionsWithoutSettingsHaveNoPage() throws {
+    @Test @MainActor func extensionsWithNothingToSetHaveNoPage() throws {
         let root = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
-        let model = try SettingsModel(defaults: isolatedDefaults(named: #function), extensions: try manager(in: root))
+        let model = try SettingsModel(defaults: isolatedDefaults(named: #function), extensions: try manager(in: root, isLive: false))
         model.openSettings(ofExtension: "test")
         #expect(model.openExtension == nil)
         #expect(model.selectedControl == nil)
@@ -271,6 +271,50 @@ struct ExtensionInputTests {
         #expect(model.commandSession?.errorMessage == nil)
         model.goBack()
         #expect(model.commandSession == nil)
+    }
+
+    @Test @MainActor func liveCommandCanWaitForReturn() async throws {
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manager = try manager(in: root, script: """
+            beacon.registerCommand("run", (query) => [{ title: query + "!", action: { type: "copy", text: query } }]);
+            """)
+        let settings = try SettingsModel(defaults: isolatedDefaults(named: #function + ".settings"), extensions: manager)
+        settings.openSettings(ofExtension: "test")
+        #expect(settings.controls == [.liveCommandTrigger])
+        #expect(settings.selectedControl == .liveCommandTrigger)
+        #expect(settings.liveCommandTrigger == .pause)
+        settings.activateSelectedControl()
+        #expect(settings.liveCommandTrigger == .returnKey)
+        let saved = ExtensionSettings(directory: root.appending(path: "ExtensionSettings"))
+        #expect(saved.trigger(ofExtension: "test") == .returnKey)
+
+        let model = LauncherModel(
+            defaults: isolatedDefaults(named: #function),
+            clipboardHistory: ClipboardHistory(defaults: isolatedDefaults(named: #function + ".clipboard")),
+            extensions: manager
+        )
+        var dismissalCount = 0
+        model.onDismiss = { dismissalCount += 1 }
+        model.runExtensionCommand(extensionID: "test", commandID: "run")
+        model.runSelected()
+        #expect(model.commandSession?.isLoading == false)
+
+        model.query = "Hi"
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(model.commandSession?.isWaitingForReturn == true)
+        #expect(model.results.isEmpty)
+        model.runSelected()
+        #expect(model.commandSession?.isLoading == true)
+        try await waitUntil { model.selectedResult?.title == "Hi!" }
+        #expect(dismissalCount == 0)
+
+        model.query = "Hi there"
+        #expect(model.results.isEmpty)
+        model.runSelected()
+        try await waitUntil { model.selectedResult?.title == "Hi there!" }
+        model.runSelected()
+        #expect(dismissalCount == 1)
     }
 
     @Test @MainActor func launcherComesBackToTheTextUntilAResultIsUsed() async throws {
@@ -416,12 +460,14 @@ struct ExtensionInputTests {
     private func manager(
         in root: URL,
         settings: [ExtensionManifest.Setting] = [],
+        isLive: Bool = true,
         script: String = ""
     ) throws -> ExtensionManager {
         let directory = root.appending(path: "installed", directoryHint: .isDirectory)
         let folder = directory.appending(path: "test", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try JSONEncoder().encode(manifest(settings: settings)).write(to: folder.appending(path: "manifest.json"))
+        let command = ExtensionManifest.Command(id: "run", title: "Run Live", live: isLive)
+        try JSONEncoder().encode(manifest(settings: settings, commands: [command])).write(to: folder.appending(path: "manifest.json"))
         try Data(script.utf8).write(to: folder.appending(path: "main.js"))
         let manager = ExtensionManager(directory: directory, repositoryURL: root)
         manager.loadInstalledExtensions()

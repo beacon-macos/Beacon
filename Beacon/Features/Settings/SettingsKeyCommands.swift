@@ -35,6 +35,7 @@ extension SettingsModel {
         switch selectedControl {
         case nil: moveTab(by: offset)
         case .theme: moveTheme(by: offset)
+        case .liveCommandTrigger: moveLiveCommandTrigger(by: offset)
         default: break
         }
     }

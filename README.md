@@ -133,7 +133,7 @@ Extensions add commands to the launcher. Manage them on the launcher's **Extensi
 
 For example, the **Visual Studio Code** extension adds an **Open Recent Project** command. Run it, type to filter your recent projects and workspaces, and press `Return` to open the selected one in Visual Studio Code. Press `Esc` to go back to all results.
 
-Some commands work with the text you type instead of searching it. The search field then grows with the text, `⇧Return` starts a new line, and `Return` can paste the result into the field that you opened Beacon from; choose **Copy** with `⌘K` to only copy it. To paste, Beacon needs your permission under **Privacy & Security › Accessibility** in System Settings.
+Some commands work with the text you type instead of searching it. The search field then grows with the text, `⇧Return` starts a new line, and `Return` can paste the result into the field that you opened Beacon from; choose **Copy** with `⌘K` to only copy it. These commands run once you stop typing for a moment. To run them with `Return` instead, choose **On Return** on the extension's page in Beacon Settings; the next `Return` then uses the result. To paste, Beacon needs your permission under **Privacy & Security › Accessibility** in System Settings.
 
 An extension that works with a service of yours, such as a webhook, has its own page under **Extensions** in Beacon Settings, where you enter the address and, if the service needs one, a token. Beacon keeps them in a file that only your account can read and does not show them again. The page opens by itself the first time you run the extension's command. Uninstalling the extension deletes what you entered.
 
