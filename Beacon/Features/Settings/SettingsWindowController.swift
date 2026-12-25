@@ -31,15 +31,22 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     func show(settingsOfExtension extensionID: String? = nil) {
         guard let window else { return }
+        openPage(ofExtension: extensionID)
         if !window.isVisible {
             window.layoutIfNeeded()
             window.center()
+        }
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    func openPage(ofExtension extensionID: String?) {
+        if window?.isVisible != true {
+            model.open(.general)
         }
         // Opening the same page again would clear what the person typed there.
         if let extensionID, model.openExtension?.id != extensionID {
             model.openSettings(ofExtension: extensionID)
         }
-        window.makeKeyAndOrderFront(nil)
     }
 
     func windowDidResignKey(_ notification: Notification) {
