@@ -588,20 +588,25 @@ extension LauncherModel {
     }
 
     private func copy(_ entry: ClipboardHistory.Entry, pastes: Bool) {
-        guard let text = entry.text else {
-            guard imageCopyTask == nil else { return }
-            imageCopyTask = Task {
-                defer { imageCopyTask = nil }
-                guard await clipboardHistory.copyImage(of: entry) else {
-                    showUnreadableImageError()
-                    return
-                }
-                finishCopying(pastes: pastes)
-            }
-            return
+        switch entry.content {
+        case .text(let text):
+            clipboardHistory.copy(text, source: entry.source)
+            finishCopying(pastes: pastes)
+        case .image:
+            copyImage(of: entry, pastes: pastes)
         }
-        clipboardHistory.copy(text, source: entry.source)
-        finishCopying(pastes: pastes)
+    }
+
+    private func copyImage(of entry: ClipboardHistory.Entry, pastes: Bool) {
+        guard imageCopyTask == nil else { return }
+        imageCopyTask = Task {
+            defer { imageCopyTask = nil }
+            if await clipboardHistory.copyImage(of: entry) {
+                finishCopying(pastes: pastes)
+            } else {
+                showUnreadableImageError()
+            }
+        }
     }
 
     private func openImagePreview(of entry: ClipboardHistory.Entry) {
