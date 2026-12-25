@@ -56,7 +56,7 @@ struct SettingsWindowTests {
         }
     }
 
-    @Test func losingTheFocusClosesSettingsAndKeepsTheirState() throws {
+    @Test func settingsStartOverAfterLosingTheFocus() throws {
         let controller = try makeController(named: #function)
         let window = try #require(controller.window)
         let model = try #require(window.contentViewController as? NSHostingController<SettingsView>).rootView.model
@@ -68,8 +68,10 @@ struct SettingsWindowTests {
         let didClose = closes(window) { loseFocus(window) }
         #expect(didClose)
         #expect(hideCount == 1)
-        #expect(model.tab == .clipboard)
-        #expect(model.selectedControl == .clipboardHistory)
+
+        controller.openPage(ofExtension: nil)
+        #expect(model.tab == .general)
+        #expect(model.selectedControl == nil)
     }
 
     @Test func losingTheFocusStopsRecording() throws {

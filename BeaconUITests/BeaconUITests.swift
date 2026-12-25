@@ -283,7 +283,7 @@ final class BeaconUITests: XCTestCase {
     }
 
     @MainActor
-    func testSettingsCloseWithoutFocusAndKeepTheirTab() throws {
+    func testSettingsCloseWithoutFocusAndStartOver() throws {
         let app = application(favoriteIDs: ["command:settings"])
         app.launch()
 
@@ -301,7 +301,7 @@ final class BeaconUITests: XCTestCase {
 
         searchField.typeKey(.return, modifierFlags: [])
         XCTAssertTrue(clipboardTab.waitForExistence(timeout: 2))
-        XCTAssertTrue(clipboardTab.isSelected)
+        XCTAssertTrue(app.buttons["settingsTab-general"].isSelected)
     }
 
     @MainActor
