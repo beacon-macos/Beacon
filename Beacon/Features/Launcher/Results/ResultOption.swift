@@ -6,6 +6,8 @@ struct ResultOption: Hashable {
         case showInFinder(URL)
         case copy(String)
         case moveToTrash(URL)
+        case pasteClipboardEntry(ClipboardHistory.Entry)
+        case copyClipboardEntry(ClipboardHistory.Entry)
         case removeClipboardEntry(ClipboardHistory.Entry)
         case installExtension(ExtensionManager.Listing)
         case togglePermissions(ExtensionManager.Listing)

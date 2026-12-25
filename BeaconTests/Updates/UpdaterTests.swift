@@ -246,7 +246,14 @@ struct UpdaterTests {
         #expect(preparedCount == 1)
         #expect(try version(of: applicationURL) == "1.4.0")
 
+        var installedVersion: String?
+        updater.onDidInstallUpdate = { update in
+            #expect(update.applicationURL == applicationURL)
+            #expect(update.codeHash.count == 20)
+            installedVersion = try? version(of: update.applicationURL)
+        }
         try updater.installPreparedUpdate()
+        #expect(installedVersion == "1.5.0")
         #expect(updater.phase == .installed)
         #expect(try version(of: applicationURL) == "1.5.0")
     }

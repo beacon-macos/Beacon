@@ -11,6 +11,7 @@ final class LauncherModel {
             // The search field writes its text back on Return; keep the selection when nothing changed.
             guard query != oldValue else { return }
             closeOptions()
+            closeImagePreview()
             errorMessage = nil
             selectFirstResult()
             refreshLiveCommand()
@@ -24,6 +25,7 @@ final class LauncherModel {
     private(set) var selectedExtensionButton: ExtensionButton?
     private(set) var listingIDShowingPermissions: String?
     private(set) var optionsMenu: ResultOptionsMenu?
+    private(set) var imagePreview: ClipboardImagePreview?
     private(set) var errorMessage: String?
 
     @ObservationIgnored var onPresent: (() -> Void)?
@@ -47,6 +49,8 @@ final class LauncherModel {
     private var extensionCommands: [LauncherResult] = []
     private var extensionListings: [LauncherResult] = []
     @ObservationIgnored private var liveCommandTask: Task<Void, Never>?
+    @ObservationIgnored private var imagePreviewTask: Task<Void, Never>?
+    @ObservationIgnored private var imageCopyTask: Task<Void, Never>?
 
     init(
         favorites: FavoritesStore,
@@ -81,7 +85,9 @@ final class LauncherModel {
         extensions.onInstalledExtensionsChanged = { [weak self] in self?.reloadExtensionResults() }
         terminal.onEnd = { [weak self] message in self?.closeTerminal(showing: message) }
         clipboardHistory.onChange = { [weak self] in
-            guard let self, isShowingClipboardHistory else { return }
+            guard let self else { return }
+            clipboardResults.removeThumbnails(notIn: clipboardHistory.entries)
+            guard isShowingClipboardHistory else { return }
             rebuildResults()
         }
     }
@@ -169,6 +175,8 @@ extension LauncherModel {
     func goBack() {
         if optionsMenu != nil {
             closeOptions()
+        } else if imagePreview != nil {
+            closeImagePreview()
         } else if listingIDShowingPermissions != nil {
             listingIDShowingPermissions = nil
         } else if isShowingPage {
@@ -186,6 +194,7 @@ extension LauncherModel {
         self.page = page
         listingIDShowingPermissions = nil
         closeOptions()
+        closeImagePreview()
         errorMessage = nil
         query = ""
         selectFirstResult()
@@ -216,6 +225,7 @@ extension LauncherModel {
         case .newSavedCommand: SavedCommandResults.saving(query)
         }
         selectedIndex = min(selectedIndex, max(results.count - 1, 0))
+        followPreviewedImage()
 
         // Return must not press a button of an extension that took the place of the selected one.
         let listing = selectedExtensionListing
@@ -276,6 +286,7 @@ extension LauncherModel {
             optionsMenu?.moveSelection(by: offset)
             return
         }
+        closeImagePreview()
         selectedExtensionButton = nil
         guard !results.isEmpty else {
             if offset > 0 || wraps {
@@ -293,6 +304,7 @@ extension LauncherModel {
 
     func selectResult(at index: Int) {
         guard results.indices.contains(index) else { return }
+        closeImagePreview()
         selectedIndex = index
         isSettingsButtonSelected = false
         selectedExtensionButton = nil
@@ -439,6 +451,10 @@ extension LauncherModel {
             deleteSavedCommand(command)
         case .moveToTrash(let url):
             moveToTrash(url, name: result.title)
+        case .pasteClipboardEntry(let entry):
+            copy(entry, pastes: true)
+        case .copyClipboardEntry(let entry):
+            copy(entry, pastes: false)
         case .removeClipboardEntry(let entry):
             clipboardHistory.remove(entry)
         case .installExtension(let listing):
@@ -476,6 +492,8 @@ extension LauncherModel {
             openSettings()
         } else if let selectedExtensionButton, let listing = selectedExtensionListing {
             press(selectedExtensionButton, of: listing)
+        } else if let imagePreview {
+            copy(imagePreview.entry, pastes: true)
         } else if commandSession?.isWaitingForReturn == true {
             runWaitingCommand()
         } else if let selectedResult {
@@ -494,8 +512,11 @@ extension LauncherModel {
         case .extensionItem(let item):
             perform(item.action)
         case .clipboardEntry(let entry):
-            clipboardHistory.copy(entry.text, source: entry.source)
-            dismiss()
+            if entry.image == nil {
+                copy(entry, pastes: true)
+            } else {
+                openImagePreview(of: entry)
+            }
         case .copy(let text):
             clipboardHistory.copy(text)
             dismiss()
@@ -562,6 +583,71 @@ extension LauncherModel {
             clipboardHistory.copy(text)
         case .paste(let text):
             clipboardHistory.copy(text)
+            workspace.pasteIntoFocusedField()
+        }
+    }
+
+    private func copy(_ entry: ClipboardHistory.Entry, pastes: Bool) {
+        switch entry.content {
+        case .text(let text):
+            clipboardHistory.copy(text, source: entry.source)
+            finishCopying(pastes: pastes)
+        case .image:
+            copyImage(of: entry, pastes: pastes)
+        }
+    }
+
+    private func copyImage(of entry: ClipboardHistory.Entry, pastes: Bool) {
+        guard imageCopyTask == nil else { return }
+        imageCopyTask = Task {
+            defer { imageCopyTask = nil }
+            if await clipboardHistory.copyImage(of: entry) {
+                finishCopying(pastes: pastes)
+            } else {
+                showUnreadableImageError()
+            }
+        }
+    }
+
+    private func openImagePreview(of entry: ClipboardHistory.Entry) {
+        errorMessage = nil
+        imagePreview = ClipboardImagePreview(entry: entry)
+        imagePreviewTask = Task {
+            let image = await clipboardHistory.preview(of: entry, fitting: ClipboardImagePreview.size)
+            guard !Task.isCancelled else { return }
+            if let image {
+                imagePreview?.image = image
+            } else {
+                showUnreadableImageError()
+            }
+        }
+    }
+
+    func closeImagePreview() {
+        imagePreviewTask?.cancel()
+        imagePreviewTask = nil
+        guard imagePreview != nil else { return }
+        imagePreview = nil
+    }
+
+    /// Something else may be copied while the image is shown, which moves it to another row.
+    private func followPreviewedImage() {
+        guard let imagePreview else { return }
+        if let index = results.firstIndex(where: { $0.target == .clipboardEntry(imagePreview.entry) }) {
+            selectedIndex = index
+        } else {
+            closeImagePreview()
+        }
+    }
+
+    private func showUnreadableImageError() {
+        closeImagePreview()
+        errorMessage = "Couldn’t read this image. Copy it again to keep it in the history."
+    }
+
+    private func finishCopying(pastes: Bool) {
+        dismiss()
+        if pastes {
             workspace.pasteIntoFocusedField()
         }
     }

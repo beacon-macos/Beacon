@@ -53,6 +53,7 @@ final class LauncherPanelController: NSWindowController, NSWindowDelegate {
 
     func hide() {
         window?.orderOut(nil)
+        model.closeImagePreview()
         onHide?()
     }
 

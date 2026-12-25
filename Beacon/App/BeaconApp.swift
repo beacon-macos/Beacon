@@ -1,6 +1,14 @@
 import SwiftUI
 
 @main
+enum Main {
+    static func main() {
+        let keychain = SystemClipboardKeychain(service: AppDependencies.clipboardKeychainService)
+        guard !ClipboardKeyHandover.receiveIfRequested(keychain: keychain) else { return }
+        BeaconApp.main()
+    }
+}
+
 struct BeaconApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 

@@ -88,7 +88,8 @@ struct LauncherFooter: View {
     private var returnAction: String {
         if model.commandSession?.isWaitingForReturn == true { return "run" }
         return switch model.selectedResult?.target {
-        case .copy, .clipboardEntry: "copy"
+        case .copy: "copy"
+        case .clipboardEntry(let entry): entry.image == nil || model.imagePreview != nil ? "paste" : "view"
         case .extensionItem(let item): returnAction(for: item.action)
         case .savedCommand: "run"
         case .saveCommand: "save"

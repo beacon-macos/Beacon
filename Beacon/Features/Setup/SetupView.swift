@@ -53,7 +53,7 @@ struct SetupView: View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsRow(
                 title: "Keep a clipboard history?",
-                detail: "Beacon saves the last \(ClipboardHistory.maximumEntryCount) texts you copy on this Mac, so you can find them in the launcher. Passwords that apps mark as private are never saved.",
+                detail: "Beacon saves the last \(ClipboardHistory.maximumEntryCount) texts and images you copy, encrypted on this Mac, so you can find them in the launcher. Passwords that apps mark as private are never saved.",
                 scheme: scheme
             ) {
                 Toggle("Keep a clipboard history", isOn: $model.keepsClipboardHistory)

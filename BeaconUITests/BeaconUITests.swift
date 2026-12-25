@@ -184,6 +184,7 @@ final class BeaconUITests: XCTestCase {
         }
 
         searchField.typeKey(.downArrow, modifierFlags: [])
+        searchField.typeKey("k", modifierFlags: .command)
         searchField.typeKey(.return, modifierFlags: [])
 
         let copied = expectation(for: NSPredicate { _, _ in

@@ -21,7 +21,7 @@ extension LauncherResult {
         LauncherResult(
             id: LauncherResultID.clipboardHistory,
             title: "Clipboard History",
-            subtitle: "Find and copy text you copied before",
+            subtitle: "Find and paste text and images you copied before",
             symbolName: "doc.on.clipboard.fill",
             tint: .sand,
             target: .clipboardHistory

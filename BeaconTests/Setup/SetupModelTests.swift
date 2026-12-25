@@ -174,7 +174,8 @@ struct SetupModelTests {
         private static func launch(defaults: UserDefaults, directory: URL, loginService: LoginService) -> AppDependencies {
             AppDependencies(
                 defaults: defaults,
-                clipboardStorageURL: directory.appending(path: "ClipboardHistory.json"),
+                clipboardDirectory: directory,
+                clipboardKeychain: InMemoryClipboardKeychain(),
                 extensionsDirectory: directory.appending(path: "Extensions", directoryHint: .isDirectory),
                 loginService: loginService
             )

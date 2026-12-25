@@ -156,7 +156,12 @@ struct SettingsWindowTests {
     }
 
     private func makeController(named name: String) throws -> SettingsWindowController {
-        let dependencies = AppDependencies(defaults: isolatedDefaults(named: name), loginService: LoginServiceStub())
+        let dependencies = AppDependencies(
+            defaults: isolatedDefaults(named: name),
+            clipboardDirectory: try temporaryDirectory(),
+            clipboardKeychain: InMemoryClipboardKeychain(),
+            loginService: LoginServiceStub()
+        )
         let controller = SettingsWindowController { onClose in
             SettingsView(dependencies: dependencies, onClose: onClose)
         }

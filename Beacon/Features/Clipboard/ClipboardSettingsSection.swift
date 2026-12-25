@@ -6,7 +6,7 @@ struct ClipboardSettingsSection: View {
     var body: some View {
         SettingsRow(
             title: "Clipboard history",
-            detail: "Keep the last \(ClipboardHistory.maximumEntryCount) texts you copy on this Mac to find them in the launcher. Passwords that apps mark as private are never saved, and turning this off deletes the history.",
+            detail: "Keep the last \(ClipboardHistory.maximumEntryCount) texts and images you copy, encrypted on this Mac. Passwords that apps mark as private are never saved, and turning this off deletes the history.",
             scheme: model.scheme
         ) {
             VStack(alignment: .trailing, spacing: 8) {

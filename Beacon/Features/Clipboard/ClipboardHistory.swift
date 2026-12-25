@@ -6,9 +6,43 @@ import Observation
 final class ClipboardHistory {
     nonisolated struct Entry: Codable, Identifiable, Hashable, Sendable {
         let id: UUID
-        let text: String
+        let content: Content
         let date: Date
         let source: Source?
+
+        var text: String? {
+            if case .text(let text) = content { return text }
+            return nil
+        }
+
+        var image: Image? {
+            if case .image(let image) = content { return image }
+            return nil
+        }
+
+        func hasSameContent(as other: Entry) -> Bool {
+            if let image { return image.digest == other.image?.digest }
+            return text == other.text
+        }
+    }
+
+    nonisolated enum Content: Codable, Hashable, Sendable {
+        case text(String)
+        case image(Image)
+    }
+
+    /// The image itself is in a file of its own, so that the history does not keep all of them in memory.
+    nonisolated struct Image: Codable, Hashable, Sendable {
+        let type: String
+        let width: Int
+        let height: Int
+        let byteCount: Int
+        let digest: Data
+        let thumbnail: Data
+
+        var title: String {
+            "Image \(width) × \(height)"
+        }
     }
 
     nonisolated struct Source: Codable, Hashable, Sendable {
@@ -20,12 +54,10 @@ final class ClipboardHistory {
         }
     }
 
-    nonisolated static var defaultStorageURL: URL {
-        URL.applicationSupportDirectory.appending(path: "Beacon/ClipboardHistory.json")
-    }
-
-    static let maximumEntryCount = 100
+    nonisolated static let maximumEntryCount = 100
+    static let maximumImageByteCount = 200_000_000
     static let maximumTextLength = 100_000
+    private static let retryInterval = Duration.seconds(30)
     private static let pollInterval: TimeInterval = 0.5
     /// Markers from nspasteboard.org that password managers put on items clipboard managers must not record.
     private static let ignoredTypes: Set<NSPasteboard.PasteboardType> = [
@@ -49,28 +81,30 @@ final class ClipboardHistory {
     }
 
     var hasSavedHistory: Bool {
-        FileManager.default.fileExists(atPath: storageURL.path)
+        store.hasSavedHistory
     }
 
     var onChange: (() -> Void)?
 
     private let pasteboard: NSPasteboard
-    private let storageURL: URL
+    private let store: ClipboardStore
     private let defaults: UserDefaults
     private let frontmostSource: @MainActor () -> Source?
     private var isLoaded = false
     private var lastChangeCount: Int
     private var timer: Timer?
-    private var saveTask: Task<Void, Never>?
+    private var storeTask: Task<Void, Never>?
+    private var imageTask: Task<Void, Never>?
+    private var clearCount = 0
 
     init(
+        store: ClipboardStore,
         pasteboard: NSPasteboard = .general,
-        storageURL: URL = ClipboardHistory.defaultStorageURL,
         defaults: UserDefaults = .standard,
         frontmostSource: @escaping @MainActor () -> Source? = ClipboardHistory.frontmostApplicationSource
     ) {
         self.pasteboard = pasteboard
-        self.storageURL = storageURL
+        self.store = store
         self.defaults = defaults
         self.frontmostSource = frontmostSource
         isEnabled = defaults.object(forKey: Keys.isEnabled) as? Bool ?? true
@@ -78,20 +112,26 @@ final class ClipboardHistory {
     }
 
     func start() async {
-        await load()
+        while !isLoaded {
+            await load()
+            guard !isLoaded else { break }
+            guard (try? await Task.sleep(for: Self.retryInterval)) != nil else { return }
+        }
         startMonitoring()
     }
 
-    /// Nothing is recorded or saved before loading, so an early copy cannot overwrite the saved history.
+    /// Nothing is recorded or saved before loading, so an early copy cannot overwrite the saved history. While the
+    /// keychain is locked, the history does not load.
     func load() async {
         guard !isLoaded else { return }
-        let storageURL = storageURL
-        let savedEntries = await Task.detached(priority: .userInitiated) {
-            try? JSONDecoder().decode([Entry].self, from: Data(contentsOf: storageURL))
-        }.value
+        guard isEnabled else {
+            isLoaded = true
+            return
+        }
+        guard let savedEntries = try? await store.load() else { return }
         isLoaded = true
-        guard isEnabled, let savedEntries else { return }
-        entries = Array(savedEntries.prefix(Self.maximumEntryCount))
+        guard isEnabled else { return }
+        entries = savedEntries
         onChange?()
     }
 
@@ -100,11 +140,28 @@ final class ClipboardHistory {
         guard changeCount != lastChangeCount else { return }
         lastChangeCount = changeCount
         // Finder puts a copied file's name on the pasteboard as text, which isn't what was copied.
-        guard let types = pasteboard.types,
+        guard isEnabled, isLoaded,
+              let types = pasteboard.types,
               Self.ignoredTypes.isDisjoint(with: types),
-              !types.contains(.fileURL),
-              let text = pasteboard.string(forType: .string) else { return }
-        record(text, source: frontmostSource())
+              !types.contains(.fileURL) else { return }
+        autoreleasepool {
+            let text = pasteboard.string(forType: .string)
+            if let type = pasteboard.availableType(from: ClipboardImage.pasteboardTypes), Self.isEmptyOrAddress(text) {
+                if let data = pasteboard.data(forType: type) {
+                    recordImage(data, type: type, source: frontmostSource())
+                }
+            } else if let text {
+                record(text, source: frontmostSource())
+            }
+        }
+    }
+
+    /// Browsers add the address of an image that is copied. Other text next to an image, such as the cells of a
+    /// table, is what was copied, and the image is only a picture of it.
+    private static func isEmptyOrAddress(_ text: String?) -> Bool {
+        guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return true }
+        return ["http://", "https://", "data:"].contains(where: text.lowercased().hasPrefix)
+            && !text.contains(where: \.isWhitespace)
     }
 
     func copy(_ text: String, source: Source? = .beacon) {
@@ -114,15 +171,30 @@ final class ClipboardHistory {
         record(text, source: source)
     }
 
+    func copyImage(of entry: Entry) async -> Bool {
+        guard let image = entry.image, let data = await store.image(id: entry.id) else { return false }
+        pasteboard.clearContents()
+        pasteboard.setData(data, forType: NSPasteboard.PasteboardType(image.type))
+        lastChangeCount = pasteboard.changeCount
+        if entries.contains(where: { $0.id == entry.id }) {
+            insert(Entry(id: entry.id, content: entry.content, date: .now, source: entry.source), at: 0)
+        }
+        return true
+    }
+
+    func preview(of entry: Entry, fitting size: CGSize) async -> CGImage? {
+        guard entry.image != nil, let data = await store.image(id: entry.id) else { return nil }
+        return await ClipboardImage.decode(data, fitting: size)
+    }
+
     func remove(_ entry: Entry) {
-        entries.removeAll { $0.id == entry.id }
-        save()
-        onChange?()
+        replaceEntries(with: entries.filter { $0.id != entry.id })
     }
 
     func clear() {
+        clearCount += 1
         entries.removeAll()
-        save()
+        changeStore { await $0.clear() }
         onChange?()
     }
 
@@ -131,8 +203,14 @@ final class ClipboardHistory {
         let words = query.split(whereSeparator: \.isWhitespace)
         guard !words.isEmpty else { return entries }
         return entries.filter { entry in
-            words.allSatisfy { entry.text.localizedStandardContains($0) }
+            let text = entry.text ?? entry.image?.title ?? ""
+            return words.allSatisfy { text.localizedStandardContains($0) }
         }
+    }
+
+    func waitUntilSaved() async {
+        await imageTask?.value
+        await storeTask?.value
     }
 
     static func preview(of text: String) -> String {
@@ -154,19 +232,63 @@ final class ClipboardHistory {
               text.utf16.count <= Self.maximumTextLength,
               text.contains(where: { !$0.isWhitespace }),
               entries.first?.text != text else { return }
-        entries.removeAll { $0.text == text }
-        entries.insert(Entry(id: UUID(), text: text, date: .now, source: source), at: 0)
-        if entries.count > Self.maximumEntryCount {
-            entries.removeLast(entries.count - Self.maximumEntryCount)
+        insert(Entry(id: UUID(), content: .text(text), date: .now, source: source), at: 0)
+    }
+
+    /// One image after another, so that copying several large ones does not hold all of them in memory decoded.
+    private func recordImage(_ data: Data, type: NSPasteboard.PasteboardType, source: Source?) {
+        let previousTask = imageTask
+        let date = Date.now
+        let clearCount = clearCount
+        imageTask = Task { [weak self] in
+            await previousTask?.value
+            guard let (data, image) = await ClipboardImage.prepare(data, type: type), let self else { return }
+            let entry = Entry(id: UUID(), content: .image(image), date: date, source: source)
+            guard self.clearCount == clearCount, (try? await store.saveImage(data, id: entry.id)) != nil else { return }
+            // The person may have cleared the history or turned it off in the meantime.
+            guard self.clearCount == clearCount else {
+                changeStore { await $0.removeImages(ids: [entry.id]) }
+                return
+            }
+            // Texts may have been copied while the image was prepared.
+            insert(entry, at: entries.firstIndex { $0.date <= date } ?? entries.endIndex)
         }
-        save()
+    }
+
+    private func insert(_ entry: Entry, at index: Int) {
+        var remaining = entries
+        remaining.insert(entry, at: index)
+        remaining = remaining.enumerated()
+            .filter { $0.offset == index || $0.element.id != entry.id && !$0.element.hasSameContent(as: entry) }
+            .map(\.element)
+
+        var imageByteCount = 0
+        remaining = remaining.prefix(Self.maximumEntryCount).filter { entry in
+            imageByteCount += entry.image?.byteCount ?? 0
+            return entry.image == nil || imageByteCount <= Self.maximumImageByteCount
+        }
+        replaceEntries(with: remaining)
+    }
+
+    private func replaceEntries(with newEntries: [Entry]) {
+        let keptIDs = Set(newEntries.map(\.id))
+        let removedImageIDs = entries.filter { $0.image != nil && !keptIDs.contains($0.id) }.map(\.id)
+        entries = newEntries
+        changeStore { store in
+            try? await store.save(newEntries)
+            await store.removeImages(ids: removedImageIDs)
+        }
         onChange?()
     }
 
     private func startMonitoring() {
         guard isEnabled, isLoaded, timer == nil else { return }
         lastChangeCount = pasteboard.changeCount
-        timer = Timer.scheduledTimer(withTimeInterval: Self.pollInterval, repeats: true) { [weak self] _ in
+        timer = Timer.scheduledTimer(withTimeInterval: Self.pollInterval, repeats: true) { [weak self] timer in
+            guard self != nil else {
+                timer.invalidate()
+                return
+            }
             Task { @MainActor [weak self] in
                 self?.checkPasteboard()
             }
@@ -179,21 +301,12 @@ final class ClipboardHistory {
         timer = nil
     }
 
-    private func save() {
-        let entries = entries
-        let storageURL = storageURL
-        let previousSave = saveTask
-        saveTask = Task.detached(priority: .utility) {
-            await previousSave?.value
-            if entries.isEmpty {
-                try? FileManager.default.removeItem(at: storageURL)
-            } else {
-                try? FileManager.default.createDirectory(
-                    at: storageURL.deletingLastPathComponent(),
-                    withIntermediateDirectories: true
-                )
-                try? JSONEncoder().encode(entries).write(to: storageURL, options: .atomic)
-            }
+    private func changeStore(_ change: @escaping @Sendable (ClipboardStore) async -> Void) {
+        let store = store
+        let previousTask = storeTask
+        storeTask = Task.detached(priority: .utility) {
+            await previousTask?.value
+            await change(store)
         }
     }
 

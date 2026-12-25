@@ -66,6 +66,12 @@ struct LauncherView: View {
                 EmptyResultsView(model: model, scheme: scheme)
             } else {
                 ResultsList(model: model, scheme: scheme)
+                    .accessibilityHidden(model.imagePreview != nil)
+                    .overlay {
+                        if let preview = model.imagePreview {
+                            ClipboardImagePreviewView(preview: preview, scheme: scheme)
+                        }
+                    }
             }
         }
         .overlay {

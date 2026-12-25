@@ -8,6 +8,7 @@ struct LauncherResult: Identifiable, Hashable {
     let symbolName: String
     let tint: BeaconTint
     var icon: NSImage?
+    var thumbnail: NSImage?
     let target: LauncherTarget
 
     var isExtensionCommand: Bool {
