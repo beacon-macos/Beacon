@@ -1,21 +1,18 @@
 import AppKit
 import SwiftUI
 
-/// Shows the settings in a borderless window, because the system title bar would draw over their own one.
+/// Shows the settings in a panel that closes when it loses the focus, like the launcher.
+///
+/// The panel and its content stay in memory, so the settings open again as they were left.
 @MainActor
-final class SettingsWindowController: NSWindowController {
+final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private let model: SettingsModel
 
+    var onHide: (() -> Void)?
+
     init(makeContent: (_ onClose: @escaping () -> Void) -> SettingsView) {
-        let window = SettingsWindow(
-            contentRect: .zero,
-            styleMask: [.borderless, .fullSizeContentView],
-            backing: .buffered,
-            defer: false
-        )
+        let window = SettingsPanel()
         window.title = "Beacon Settings"
-        window.isReleasedWhenClosed = false
-        window.hasShadow = true
         window.backgroundColor = BeaconColor.canvas.dynamicNSColor
 
         let view = makeContent { [weak window] in window?.close() }
@@ -27,6 +24,8 @@ final class SettingsWindowController: NSWindowController {
         let content = NSHostingController(rootView: view)
         content.sizingOptions = .preferredContentSize
         window.contentViewController = content
+        window.delegate = self
+        window.onClose = { [weak self] in self?.onHide?() }
     }
 
     required init?(coder: NSCoder) {
@@ -36,23 +35,27 @@ final class SettingsWindowController: NSWindowController {
     func show(settingsOfExtension extensionID: String? = nil) {
         guard let window else { return }
         if !window.isVisible {
-            model.open(model.tab)
             window.layoutIfNeeded()
             window.center()
         }
-        if let extensionID {
+        // Opening the same page again would clear what the person typed there.
+        if let extensionID, model.openExtension?.id != extensionID {
             model.openSettings(ofExtension: extensionID)
         }
-        NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        window?.close()
     }
 }
 
-/// Borderless windows ignore the keyboard and ⌘W by default.
-private final class SettingsWindow: NSWindow {
+/// Borderless windows ignore ⌘W by default.
+private final class SettingsPanel: FloatingPanel {
     var onKeyDown: ((NSEvent, _ isEditingText: Bool) -> Bool)?
     /// Returns `false` to close the window.
     var onEscape: (() -> Bool)?
+    var onClose: (() -> Void)?
 
     private var isEditingText: Bool {
         firstResponder is NSTextView
@@ -62,8 +65,14 @@ private final class SettingsWindow: NSWindow {
         (firstResponder as? ShortcutRecorderView)?.isRecording == true
     }
 
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { true }
+    /// Stops recording, so that the settings do not open again waiting for a shortcut.
+    override func close() {
+        if isRecordingShortcut {
+            makeFirstResponder(nil)
+        }
+        super.close()
+        onClose?()
+    }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])

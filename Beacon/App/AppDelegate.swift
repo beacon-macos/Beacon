@@ -14,9 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model: dependencies.setup,
         appearance: dependencies.appearance
     )
-    private lazy var settingsController = SettingsWindowController { [dependencies] onClose in
-        SettingsView(dependencies: dependencies, onClose: onClose)
-    }
+    private lazy var settingsController = makeSettingsController()
     private var timers: [Timer] = []
     private var isDuplicateInstance = false
 
@@ -40,6 +38,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             settingsController.show(settingsOfExtension: extensionID)
         }
+    }
+
+    private func makeSettingsController() -> SettingsWindowController {
+        let controller = SettingsWindowController { [dependencies] onClose in
+            SettingsView(dependencies: dependencies, onClose: onClose)
+        }
+        controller.onHide = { [weak self] in self?.installUpdateIfIdle() }
+        return controller
     }
 
     // MARK: - Lifecycle
@@ -143,11 +149,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         dependencies.shortcuts.registrationError = hotKeyManager.register(shortcut: shortcut)
     }
 
+    /// An open panel counts as use, because the launcher and the settings do not activate Beacon.
     private func installUpdateIfIdle() {
         guard dependencies.updater.automaticallyInstallsUpdates,
               !NSApp.isActive,
               !dependencies.terminal.isRunningProgram,
-              launcherController.window?.isVisible != true else { return }
+              !NSApp.windows.contains(where: { $0 is FloatingPanel && $0.isVisible }) else { return }
         dependencies.updater.installAndRelaunch(inBackground: true)
     }
 

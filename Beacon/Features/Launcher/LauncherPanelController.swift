@@ -16,22 +16,10 @@ final class LauncherPanelController: NSWindowController, NSWindowDelegate {
         self.model = model
         self.appearance = appearance
 
-        let panel = BeaconPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 720, height: 500),
-            styleMask: [.borderless, .fullSizeContentView, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
-        )
-        panel.level = .floating
-        panel.isFloatingPanel = true
-        panel.hidesOnDeactivate = false
-        panel.becomesKeyOnlyIfNeeded = false
+        let panel = FloatingPanel(contentRect: NSRect(x: 0, y: 0, width: 720, height: 500))
         panel.isMovableByWindowBackground = true
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
         panel.backgroundColor = .clear
         panel.isOpaque = false
-        panel.hasShadow = true
-        panel.animationBehavior = .utilityWindow
         panel.contentView = NSHostingView(rootView: LauncherView(model: model, appearance: appearance))
         panel.setFrameAutosaveName("BeaconLauncherPanel")
 
@@ -71,9 +59,4 @@ final class LauncherPanelController: NSWindowController, NSWindowDelegate {
     func windowDidResignKey(_ notification: Notification) {
         hide()
     }
-}
-
-private final class BeaconPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { false }
 }
