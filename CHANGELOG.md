@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.14.1](https://github.com/dhkey/Beacon/compare/v1.14.0...v1.14.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **settings:** close on focus loss like the launcher and keep state ([#43](https://github.com/dhkey/Beacon/issues/43)) ([5a152f4](https://github.com/dhkey/Beacon/commit/5a152f4f5b7a20e9382a1d9d20368a8342d21c86))
+
 ## [1.14.0](https://github.com/dhkey/Beacon/compare/v1.13.0...v1.14.0) (2026-12-25)
 
 
