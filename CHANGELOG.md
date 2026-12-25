@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.16.0](https://github.com/dhkey/Beacon/compare/v1.15.0...v1.16.0) (2026-12-25)
+
+
+### Features
+
+* **clipboard:** paste from the history, keep images, and encrypt it ([#52](https://github.com/dhkey/Beacon/issues/52)) ([91e0f30](https://github.com/dhkey/Beacon/commit/91e0f30bc3344d117fb1667d84a5656c577dc129))
+* open Beacon at login and find Finder and macOS utilities ([#50](https://github.com/dhkey/Beacon/issues/50)) ([ca6ab90](https://github.com/dhkey/Beacon/commit/ca6ab90c11acf3ac87d8305f25d72b3c5a9d9912))
+
 ## [1.15.0](https://github.com/dhkey/Beacon/compare/v1.14.1...v1.15.0) (2026-12-25)
 
 
