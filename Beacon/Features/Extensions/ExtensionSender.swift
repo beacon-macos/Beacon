@@ -74,13 +74,15 @@ nonisolated struct ExtensionSender: Sendable {
             self.secretHeaders = secretHeaders
         }
 
+        // The compiler of Xcode 26.6 crashes on the async version of this method.
         func urlSession(
             _ session: URLSession,
             task: URLSessionTask,
             willPerformHTTPRedirection response: HTTPURLResponse,
-            newRequest request: URLRequest
-        ) async -> URLRequest? {
-            self.request(request, redirectedFrom: task.originalRequest?.url)
+            newRequest request: URLRequest,
+            completionHandler: @escaping @Sendable (URLRequest?) -> Void
+        ) {
+            completionHandler(self.request(request, redirectedFrom: task.originalRequest?.url))
         }
 
         func request(_ request: URLRequest, redirectedFrom url: URL?) -> URLRequest {
