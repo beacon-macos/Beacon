@@ -14,6 +14,8 @@ struct SetupModelTests {
         #expect(!setup.installsUpdatesAutomatically)
 
         setup.installsUpdatesAutomatically = true
+        setup.opensAtLogin = true
+        #expect(!fixture.dependencies.loginItem.isEnabled)
         #expect(!fixture.dependencies.updater.automaticallyInstallsUpdates)
         #expect(fixture.relaunched().setup.isNeeded)
     }
@@ -37,6 +39,16 @@ struct SetupModelTests {
         #expect(!relaunched.setup.isNeeded)
         #expect(relaunched.clipboardHistory.isEnabled == keepsHistory)
         #expect(relaunched.updater.automaticallyInstallsUpdates == installsUpdates)
+    }
+
+    @Test(arguments: [true, false])
+    func finishingAppliesTheAnswerAboutOpeningAtLogin(opensAtLogin: Bool) throws {
+        let fixture = try Fixture(named: "\(#function)-\(opensAtLogin)")
+        defer { fixture.cleanUp() }
+        fixture.dependencies.setup.opensAtLogin = opensAtLogin
+        fixture.dependencies.setup.finish()
+        #expect(fixture.dependencies.loginItem.isEnabled == opensAtLogin)
+        #expect(fixture.relaunched().loginItem.isEnabled == opensAtLogin)
     }
 
     @Test func savedHistoryOfAnEarlierVersionIsKeptWithoutAsking() throws {
@@ -78,6 +90,10 @@ struct SetupModelTests {
         #expect(setup.installsUpdatesAutomatically)
 
         press(125, in: setup)
+        press(36, in: setup)
+        #expect(setup.opensAtLogin)
+
+        press(125, in: setup)
         press(125, in: setup)
         #expect(setup.selectedControl == .finish)
         #expect(setup.isNeeded)
@@ -95,6 +111,7 @@ struct SetupModelTests {
             #expect(!setup.isNeeded)
             #expect(!fixture.dependencies.clipboardHistory.isEnabled)
             #expect(!fixture.dependencies.updater.automaticallyInstallsUpdates)
+            #expect(!fixture.dependencies.loginItem.isEnabled)
         }
     }
 
@@ -133,6 +150,7 @@ struct SetupModelTests {
     private struct Fixture {
         let defaults: UserDefaults
         let directory: URL
+        let loginService = LoginServiceStub()
         let dependencies: AppDependencies
 
         var clipboardStorageURL: URL {
@@ -142,22 +160,23 @@ struct SetupModelTests {
         init(named name: String) throws {
             defaults = isolatedDefaults(named: name)
             directory = try temporaryDirectory()
-            dependencies = Self.launch(defaults: defaults, directory: directory)
+            dependencies = Self.launch(defaults: defaults, directory: directory, loginService: loginService)
         }
 
         func relaunched() -> AppDependencies {
-            Self.launch(defaults: defaults, directory: directory)
+            Self.launch(defaults: defaults, directory: directory, loginService: loginService)
         }
 
         func cleanUp() {
             try? FileManager.default.removeItem(at: directory)
         }
 
-        private static func launch(defaults: UserDefaults, directory: URL) -> AppDependencies {
+        private static func launch(defaults: UserDefaults, directory: URL, loginService: LoginService) -> AppDependencies {
             AppDependencies(
                 defaults: defaults,
                 clipboardStorageURL: directory.appending(path: "ClipboardHistory.json"),
-                extensionsDirectory: directory.appending(path: "Extensions", directoryHint: .isDirectory)
+                extensionsDirectory: directory.appending(path: "Extensions", directoryHint: .isDirectory),
+                loginService: loginService
             )
         }
     }

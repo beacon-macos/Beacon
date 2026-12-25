@@ -18,17 +18,23 @@ nonisolated enum ApplicationDiscovery {
         [
             URL(filePath: "/Applications", directoryHint: .isDirectory),
             URL(filePath: "/System/Applications", directoryHint: .isDirectory),
+            URL(filePath: "/System/Library/CoreServices/Applications", directoryHint: .isDirectory),
             FileManager.default.homeDirectoryForCurrentUser.appending(path: "Applications", directoryHint: .isDirectory)
         ]
     }
 
+    private static let finderURL = URL(
+        filePath: "/System/Library/CoreServices/Finder.app",
+        directoryHint: .isDirectory
+    )
+
     @Sendable static func installedApplications() -> [InstalledApplication] {
-        applications(in: searchedFolders)
+        applications(in: searchedFolders, and: [finderURL])
     }
 
-    static func applications(in folders: [URL]) -> [InstalledApplication] {
+    static func applications(in folders: [URL], and applicationURLs: [URL] = []) -> [InstalledApplication] {
         var applicationsByID: [String: InstalledApplication] = [:]
-        for application in folders.flatMap(applications) {
+        for application in folders.flatMap(applications) + applicationURLs.map(application) {
             applicationsByID[application.id] = application
         }
         return applicationsByID.values.sorted {
@@ -53,12 +59,14 @@ nonisolated enum ApplicationDiscovery {
                     enumerator.skipDescendants()
                 }
             } else if url.pathExtension.caseInsensitiveCompare("app") == .orderedSame {
-                let values = try? url.resourceValues(forKeys: [.contentModificationDateKey])
-                applications.append(
-                    InstalledApplication(url: url, modificationDate: values?.contentModificationDate)
-                )
+                applications.append(application(at: url))
             }
         }
         return applications
+    }
+
+    private static func application(at url: URL) -> InstalledApplication {
+        let values = try? url.resourceValues(forKeys: [.contentModificationDateKey])
+        return InstalledApplication(url: url, modificationDate: values?.contentModificationDate)
     }
 }

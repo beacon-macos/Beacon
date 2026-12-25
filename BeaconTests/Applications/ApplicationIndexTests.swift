@@ -122,6 +122,14 @@ struct ApplicationDiscoveryTests {
         #expect(ApplicationDiscovery.applications(in: [folder]).map(\.name) == ["Notes", "Safari", "Terminal"])
     }
 
+    @Test func findsFinderAndTheUtilitiesOfMacOS() throws {
+        let applications = ApplicationDiscovery.installedApplications()
+        let finder = try #require(applications.first { $0.name == "Finder" })
+        #expect(finder.id == "/System/Library/CoreServices/Finder.app")
+        #expect(!ApplicationResults.canMoveToTrash(finder.url))
+        #expect(applications.contains { $0.name == "Archive Utility" })
+    }
+
     @Test func dotFilesDoNotHideTheFoldersNextToThem() throws {
         let folder = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: folder) }

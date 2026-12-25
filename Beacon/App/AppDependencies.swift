@@ -1,4 +1,5 @@
 import Foundation
+import ServiceManagement
 
 @MainActor
 struct AppDependencies {
@@ -9,13 +10,15 @@ struct AppDependencies {
     let terminal: TerminalSession
     let extensions: ExtensionManager
     let updater: Updater
+    let loginItem: LoginItem
     let setup: SetupModel
     let launcher: LauncherModel
 
     init(
         defaults: UserDefaults = .standard,
         clipboardStorageURL: URL = ClipboardHistory.defaultStorageURL,
-        extensionsDirectory: URL = ExtensionManager.defaultDirectory
+        extensionsDirectory: URL = ExtensionManager.defaultDirectory,
+        loginService: LoginService = SMAppService.mainApp
     ) {
         let workspace = SystemWorkspace()
         appearance = AppearanceSettings(defaults: defaults)
@@ -25,7 +28,13 @@ struct AppDependencies {
         terminal = TerminalSession()
         extensions = ExtensionManager(directory: extensionsDirectory)
         updater = Updater(defaults: defaults)
-        setup = SetupModel(clipboardHistory: clipboardHistory, updater: updater, defaults: defaults)
+        loginItem = LoginItem(service: loginService)
+        setup = SetupModel(
+            clipboardHistory: clipboardHistory,
+            updater: updater,
+            loginItem: loginItem,
+            defaults: defaults
+        )
         launcher = LauncherModel(
             favorites: FavoritesStore(defaults: defaults),
             applications: applications,
@@ -72,8 +81,21 @@ extension AppDependencies {
             clipboardStorageURL: temporaryDirectory.appending(path: "ClipboardHistory.json"),
             extensionsDirectory: environment["BEACON_UI_TEST_EXTENSIONS_DIRECTORY"]
                 .map { URL(filePath: $0, directoryHint: .isDirectory) }
-                ?? temporaryDirectory.appending(path: "Extensions", directoryHint: .isDirectory)
+                ?? temporaryDirectory.appending(path: "Extensions", directoryHint: .isDirectory),
+            loginService: InMemoryLoginService()
         )
+    }
+
+    private final class InMemoryLoginService: LoginService {
+        private(set) var status = SMAppService.Status.notRegistered
+
+        func register() {
+            status = .enabled
+        }
+
+        func unregister() {
+            status = .notRegistered
+        }
     }
 #endif
 }
@@ -87,6 +109,7 @@ extension SettingsView {
                 clipboardHistory: dependencies.clipboardHistory,
                 extensions: dependencies.extensions,
                 updater: dependencies.updater,
+                loginItem: dependencies.loginItem,
                 onManageExtensions: dependencies.launcher.presentExtensions,
                 onInstallUpdate: dependencies.launcher.installUpdate
             ),

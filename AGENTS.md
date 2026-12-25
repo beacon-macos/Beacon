@@ -30,6 +30,7 @@ The code is organized in vertical slices: everything a feature needs, from its l
 - `Beacon/Features/Shortcuts/`: the global shortcut, its registration, and its recorder
 - `Beacon/Features/Appearance/`: the theme and its picker
 - `Beacon/Features/Updates/`: checking GitHub Releases, verifying and installing updates, and relaunching
+- `Beacon/Features/LoginItem/`: opening Beacon at login, which macOS stores and the person can also change in System Settings
 - `Beacon/Features/Setup/`: the questions on the first launch; until they are answered, `AppDelegate` starts neither the clipboard history nor the update checks
 - `Beacon/Features/Settings/`: the settings window, its layout, and the sections that belong to no single feature
 - `Beacon/Shared/`: the palette, font, and controls, `FloatingPanel`, which the launcher and the settings are shown in, and `Workspace`, which wraps `NSWorkspace`

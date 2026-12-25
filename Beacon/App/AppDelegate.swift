@@ -66,7 +66,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         connectSetup()
         startServices()
 
-        if !Self.isRunningUnitTests, !CommandLine.arguments.contains(Updater.backgroundRelaunchArgument) {
+        let isOpenedInBackground = LoginItem.didOpenBeacon
+            || CommandLine.arguments.contains(Updater.backgroundRelaunchArgument)
+        if !Self.isRunningUnitTests, !isOpenedInBackground {
             showLauncher()
         }
     }

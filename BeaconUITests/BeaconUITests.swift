@@ -356,6 +356,7 @@ final class BeaconUITests: XCTestCase {
         XCTAssertEqual(clipboardHistory.value as? Int, 1)
         app.typeKey(.downArrow, modifierFlags: [])
         app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(.downArrow, modifierFlags: [])
         app.typeKey(.return, modifierFlags: [])
 
         XCTAssertTrue(searchField.waitForExistence(timeout: 2))
