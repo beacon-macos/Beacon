@@ -273,6 +273,39 @@ struct ExtensionInputTests {
         #expect(model.commandSession == nil)
     }
 
+    @Test @MainActor func launcherComesBackToTheTextUntilAResultIsUsed() async throws {
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manager = try manager(in: root, script: """
+            beacon.registerCommand("run", (query) => [{ title: query + "!", action: { type: "copy", text: query } }]);
+            """)
+        let model = LauncherModel(
+            defaults: isolatedDefaults(named: #function),
+            clipboardHistory: ClipboardHistory(defaults: isolatedDefaults(named: #function + ".clipboard")),
+            extensions: manager
+        )
+        model.runExtensionCommand(extensionID: "test", commandID: "run")
+        model.query = "Hi"
+        model.prepareForPresentation()
+        #expect(model.query == "Hi")
+        #expect(model.commandSession?.isLoading == true)
+        try await waitUntil { model.selectedResult?.title == "Hi!" }
+        model.prepareForPresentation()
+        #expect(model.query == "Hi")
+        #expect(model.selectedResult?.title == "Hi!")
+
+        model.runSelected()
+        model.prepareForPresentation()
+        #expect(model.commandSession == nil)
+        #expect(model.query.isEmpty)
+
+        model.runExtensionCommand(extensionID: "test", commandID: "run")
+        model.query = "Hi"
+        manager.uninstall("test")
+        model.prepareForPresentation()
+        #expect(model.commandSession == nil)
+    }
+
     @Test @MainActor func pastingCopiesTheTextAndReturnsToTheFieldOnceTheLauncherIsClosed() async throws {
         let root = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }

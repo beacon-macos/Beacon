@@ -14,6 +14,8 @@ struct ExtensionCommandSession: Identifiable {
     var items: [LauncherResult] = []
     var isLoading: Bool
     var errorMessage: String?
+    /// Whether the person has used a result, so there is nothing to come back to.
+    var isFinished = false
 
     init(command: ExtensionManifest.Command, installedExtension: InstalledExtension, icon: NSImage?) {
         let manifest = installedExtension.manifest

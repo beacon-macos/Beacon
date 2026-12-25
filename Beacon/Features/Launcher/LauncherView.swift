@@ -78,9 +78,20 @@ struct LauncherView: View {
 
     /// The panel accepts focus only shortly after it appears. The terminal page has no search field.
     private func focusSearch() async {
+        // Without a change, SwiftUI does not focus the field again after the panel was closed.
+        isSearchFocused = false
         try? await Task.sleep(for: .milliseconds(80))
         guard !model.isShowingTerminal else { return }
         isSearchFocused = true
+
+        guard model.isEditingLongText else { return }
+        // Focusing the field selects the text, which the next key would replace.
+        for _ in 0..<10 {
+            try? await Task.sleep(for: .milliseconds(10))
+            guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView else { continue }
+            editor.moveToEndOfDocument(nil)
+            return
+        }
     }
 }
 

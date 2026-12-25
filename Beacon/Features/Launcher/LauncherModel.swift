@@ -124,15 +124,22 @@ extension LauncherModel {
         commandSession?.isLive ?? false
     }
 
-    /// Starts on the home page, but returns to the terminal as it was, because a program may still run in it.
+    /// Starts on the home page, but returns to the terminal as it was, because a program may still run in it, and to a
+    /// live command, so that a text is not lost when the launcher loses the focus.
     func prepareForPresentation() {
-        if isShowingTerminal {
+        if isShowingTerminal || hasUnfinishedText {
             closeOptions()
             errorMessage = nil
         } else {
             show(.home)
         }
         applications.refresh()
+    }
+
+    private var hasUnfinishedText: Bool {
+        guard let session = commandSession, session.isLive, !session.isFinished else { return false }
+        // The extension may have been updated or uninstalled in the meantime.
+        return extensions.installedExtension(withID: session.installedExtension.id) == session.installedExtension
     }
 
     func openClipboardHistory() {
@@ -526,6 +533,10 @@ extension LauncherModel {
     }
 
     private func perform(_ action: ExtensionAction) {
+        if var session = commandSession {
+            session.isFinished = true
+            page = .extensionCommand(session)
+        }
         dismiss()
         switch action {
         case .open(let target, let application):
