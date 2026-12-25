@@ -180,6 +180,8 @@ Before it unpacks an update, Beacon verifies that the archive was signed with on
 
 Turn on **Install updates automatically** in Beacon Settings to download new versions in the background and relaunch Beacon while you are not using it. Beacon can replace itself only when it can write to its own application folder. Otherwise, such as after installing with the PKG, the update result opens the release page so you can download the new version yourself.
 
+The first time you open Beacon after an update, the launcher shows the new version. Click **What’s New** to read the changelog; the notice is gone the next time.
+
 ## Privacy
 
 Beacon indexes application metadata and keeps clipboard history locally. A web-search result opens Google in your default browser only when you choose it. Beacon contacts GitHub only to check for and download Beacon updates and to show and install extensions on the Extensions page, sends data to the addresses in the settings of your extensions only when their commands run, and downloads exchange rates only when you type a currency conversion and the saved rates are over six hours old.

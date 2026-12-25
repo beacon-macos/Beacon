@@ -23,6 +23,7 @@ final class Updater {
     private(set) var isChecking = false
     private(set) var checkErrorMessage: String?
     private(set) var lastCheckDate: Date?
+    private(set) var hasUnseenUpdate = false
 
     var automaticallyInstallsUpdates: Bool {
         didSet {
@@ -67,6 +68,25 @@ final class Updater {
         self.session = session
         automaticallyInstallsUpdates = defaults.bool(forKey: Keys.automaticallyInstallsUpdates)
         lastCheckDate = defaults.object(forKey: Keys.lastCheckDate) as? Date
+
+        if let lastSeenVersion = defaults.string(forKey: Keys.lastSeenVersion) {
+            hasUnseenUpdate = currentVersion.isNewerVersion(than: lastSeenVersion)
+        } else if lastCheckDate != nil {
+            // Versions without the update notice leave only the date behind.
+            hasUnseenUpdate = true
+        } else {
+            defaults.set(currentVersion, forKey: Keys.lastSeenVersion)
+        }
+    }
+
+    var changelogURL: URL {
+        URL(string: "https://github.com/\(Self.repositoryName)/blob/v\(currentVersion)/CHANGELOG.md")!
+    }
+
+    func markUpdateAsSeen() {
+        guard hasUnseenUpdate else { return }
+        hasUnseenUpdate = false
+        defaults.set(currentVersion, forKey: Keys.lastSeenVersion)
     }
 
     /// A read-only disk image, a translocated copy, or an installation owned by another user falls back to the release page.
@@ -230,5 +250,6 @@ final class Updater {
     private enum Keys {
         static let automaticallyInstallsUpdates = "automaticallyInstallsUpdates"
         static let lastCheckDate = "lastUpdateCheckDate"
+        static let lastSeenVersion = "lastSeenVersion"
     }
 }

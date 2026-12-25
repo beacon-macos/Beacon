@@ -535,6 +535,15 @@ extension LauncherModel {
         }
     }
 
+    var isShowingUpdateNotice: Bool {
+        updater.hasUnseenUpdate && !isShowingPage
+    }
+
+    func openChangelog() {
+        workspace.open(updater.changelogURL)
+        dismiss()
+    }
+
     private func perform(_ action: ExtensionAction) {
         if var session = commandSession {
             session.isFinished = true

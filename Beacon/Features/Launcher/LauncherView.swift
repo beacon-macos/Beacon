@@ -14,6 +14,14 @@ struct LauncherView: View {
         VStack(spacing: 0) {
             LauncherSearchBar(model: model, isFocused: $isSearchFocused, scheme: scheme)
             BeaconRule(scheme: scheme)
+            if model.isShowingUpdateNotice {
+                UpdateNotice(
+                    version: model.updater.currentVersion,
+                    scheme: scheme,
+                    onOpenChangelog: model.openChangelog
+                )
+                BeaconRule(scheme: scheme)
+            }
             if model.isShowingExtensions {
                 ExtensionsNotice(
                     extensions: model.extensions,

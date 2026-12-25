@@ -97,7 +97,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         launcher.onDismiss = { [weak self] in self?.launcherController.hide() }
         launcher.onOpenSettings = { [weak self] in self?.showSettings() }
         launcher.onOpenExtensionSettings = { [weak self] in self?.showSettings(ofExtension: $0) }
-        launcherController.onHide = { [weak self] in self?.installUpdateIfIdle() }
+        launcherController.onHide = { [weak self] in
+            self?.dependencies.updater.markUpdateAsSeen()
+            self?.installUpdateIfIdle()
+        }
         dependencies.terminal.onProgramEnd = { [weak self] in self?.installUpdateIfIdle() }
         dependencies.updater.onUpdatePrepared = { [weak self] in self?.installUpdateIfIdle() }
     }
