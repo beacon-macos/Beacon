@@ -12,6 +12,21 @@ nonisolated struct ExtensionManifest: Codable, Hashable, Sendable {
         let title: String
         var subtitle: String?
         var placeholder: String?
+        /// Whether the command runs again for the text typed so far, instead of Beacon filtering its items.
+        var live: Bool?
+    }
+
+    /// Something the person enters on the extension's page in Beacon Settings.
+    struct Setting: Codable, Hashable, Identifiable, Sendable {
+        enum Kind: String, Codable, Sendable {
+            /// An https address that the extension may send data to.
+            case url
+        }
+
+        let id: String
+        let title: String
+        var description: String?
+        let type: Kind
     }
 
     let id: String
@@ -22,6 +37,7 @@ nonisolated struct ExtensionManifest: Codable, Hashable, Sendable {
     var icon: ExtensionIcon?
     let main: String
     let commands: [Command]
+    var settings: [Setting]?
     var permissions: ExtensionPermissions?
 
     func validate() throws {
@@ -39,6 +55,15 @@ nonisolated struct ExtensionManifest: Codable, Hashable, Sendable {
         }
         for command in commands where !Self.isValidIdentifier(command.id) {
             throw ExtensionError.invalidManifest("“\(command.id)” is not a valid command identifier.")
+        }
+        let settings = settings ?? []
+        guard settings.count <= 10,
+              settings.allSatisfy({ Self.isValidIdentifier($0.id) }),
+              Set(settings.map(\.id)).count == settings.count else {
+            throw ExtensionError.invalidManifest("The settings are not valid.")
+        }
+        guard settings.isEmpty != (permissions?.send ?? false) else {
+            throw ExtensionError.invalidManifest("Settings and the permission to send data need each other.")
         }
         try permissions?.validate()
     }
@@ -75,5 +100,6 @@ nonisolated struct InstalledExtension: Hashable, Identifiable, Sendable {
     let directory: URL
 
     var id: String { manifest.id }
+    var settings: [ExtensionManifest.Setting] { manifest.settings ?? [] }
     var scriptURL: URL { directory.appending(path: manifest.main) }
 }

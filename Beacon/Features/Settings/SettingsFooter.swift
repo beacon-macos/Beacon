@@ -15,7 +15,7 @@ struct SettingsFooter: View {
             } else {
                 hints
                 Spacer()
-                KeyHint("esc", action: "close", scheme: scheme)
+                KeyHint("esc", action: model.openExtension == nil ? "close" : "back", scheme: scheme)
             }
         }
         .font(.beacon(11))
@@ -35,7 +35,7 @@ struct SettingsFooter: View {
             KeyHint("⌘", "1–\(SettingsTab.allCases.count)", action: "switch tab", scheme: scheme)
         } else {
             KeyHint("←", "→", action: "switch tab", scheme: scheme)
-            if !model.tab.controls.isEmpty {
+            if !model.controls.isEmpty {
                 KeyHint("↓", action: "select setting", scheme: scheme)
             }
         }
@@ -46,7 +46,9 @@ struct SettingsFooter: View {
         case .theme: "choose"
         case .shortcut: "record"
         case .resetShortcut: "reset"
-        case .manageExtensions: "open"
+        case .manageExtensions, .extensionSettings: "open"
+        case .address, .saveAddress: "save"
+        case .removeAddress: "remove"
         case .clipboardHistory: model.clipboardHistory.isEnabled ? "turn off" : "turn on"
         case .clearClipboardHistory: "clear"
         case .automaticUpdates: model.updater.automaticallyInstallsUpdates ? "turn off" : "turn on"

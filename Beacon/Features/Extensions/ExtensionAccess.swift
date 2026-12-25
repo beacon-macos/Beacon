@@ -17,9 +17,17 @@ nonisolated struct ExtensionAccess: Sendable {
         return resolvedPath
     }
 
+    func validate(_ action: ExtensionAction, title: String) throws {
+        // Pasted text can run in a terminal, so the person has to see it first.
+        if case .paste(let text) = action, text != title {
+            throw ExtensionError.notPermitted("paste text that it does not show")
+        }
+        try validate(action)
+    }
+
     func validate(_ action: ExtensionAction) throws {
-        guard case .open(let target, let application) = action,
-              let url = ExtensionAction.url(forTarget: target) else {
+        guard case .open(let target, let application) = action else { return }
+        guard let url = ExtensionAction.url(forTarget: target) else {
             throw ExtensionError.notPermitted("open an item without a valid path or address")
         }
         guard url.isFileURL else {

@@ -2,11 +2,15 @@ import Foundation
 
 nonisolated enum ExtensionAction: Decodable, Hashable, Sendable {
     case open(target: String, application: String?)
+    case copy(String)
+    /// Copies the text and pastes it into the field that the person came from, if there is one.
+    case paste(String)
 
     private enum CodingKeys: String, CodingKey {
         case type
         case target
         case application
+        case text
     }
 
     init(from decoder: Decoder) throws {
@@ -18,12 +22,24 @@ nonisolated enum ExtensionAction: Decodable, Hashable, Sendable {
                 target: try container.decode(String.self, forKey: .target),
                 application: try container.decodeIfPresent(String.self, forKey: .application)
             )
+        case "copy":
+            self = .copy(try container.decode(String.self, forKey: .text))
+        case "paste":
+            self = .paste(try container.decode(String.self, forKey: .text))
         default:
             throw DecodingError.dataCorruptedError(
                 forKey: .type,
                 in: container,
                 debugDescription: "Unsupported action type “\(type)”."
             )
+        }
+    }
+
+    /// The text that the action copies or pastes.
+    var text: String? {
+        switch self {
+        case .copy(let text), .paste(let text): text
+        case .open: nil
         }
     }
 

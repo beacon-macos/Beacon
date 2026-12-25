@@ -21,6 +21,7 @@ final class SettingsWindowController: NSWindowController {
         let view = makeContent { [weak window] in window?.close() }
         model = view.model
         window.onKeyDown = view.model.handleKeyDown
+        window.onEscape = view.model.goBack
 
         super.init(window: window)
         let content = NSHostingController(rootView: view)
@@ -32,12 +33,15 @@ final class SettingsWindowController: NSWindowController {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func show() {
+    func show(settingsOfExtension extensionID: String? = nil) {
         guard let window else { return }
         if !window.isVisible {
-            model.clearSelection()
+            model.open(model.tab)
             window.layoutIfNeeded()
             window.center()
+        }
+        if let extensionID {
+            model.openSettings(ofExtension: extensionID)
         }
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
@@ -46,7 +50,13 @@ final class SettingsWindowController: NSWindowController {
 
 /// Borderless windows ignore the keyboard and ⌘W by default.
 private final class SettingsWindow: NSWindow {
-    var onKeyDown: ((NSEvent) -> Bool)?
+    var onKeyDown: ((NSEvent, _ isEditingText: Bool) -> Bool)?
+    /// Returns `false` to close the window.
+    var onEscape: (() -> Bool)?
+
+    private var isEditingText: Bool {
+        firstResponder is NSTextView
+    }
 
     private var isRecordingShortcut: Bool {
         (firstResponder as? ShortcutRecorderView)?.isRecording == true
@@ -62,7 +72,7 @@ private final class SettingsWindow: NSWindow {
             return true
         }
         // macOS offers key combinations here first and may not send them on as key presses.
-        if !isRecordingShortcut, onKeyDown?(event) == true {
+        if !isRecordingShortcut, onKeyDown?(event, isEditingText) == true {
             return true
         }
         return super.performKeyEquivalent(with: event)
@@ -76,8 +86,8 @@ private final class SettingsWindow: NSWindow {
             return
         }
         if event.keyCode == 53 {
-            close()
-        } else if onKeyDown?(event) != true {
+            if onEscape?() != true { close() }
+        } else if onKeyDown?(event, isEditingText) != true {
             super.sendEvent(event)
         }
     }

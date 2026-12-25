@@ -80,7 +80,9 @@ struct EmptyResultsView: View {
             if session.isLoading {
                 "Loading \(session.extensionName)"
             } else {
-                session.errorMessage ?? noResults(orWhenQueryIsEmpty: "Nothing to show")
+                session.errorMessage ?? noResults(
+                    orWhenQueryIsEmpty: session.isLive ? "Results appear here as you type" : "Nothing to show"
+                )
             }
         case .extensions:
             isLoading ? "Loading extensions" : noResults(orWhenQueryIsEmpty: emptyCatalogTitle)

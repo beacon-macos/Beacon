@@ -1,0 +1,362 @@
+import AppKit
+import Testing
+@testable import Beacon
+
+/// Live commands, copying and pasting, and requests to the addresses in the settings of an extension.
+@Suite(.serialized)
+struct ExtensionInputTests {
+
+    private static let address = URL(string: "https://hook.example.com/secret")!
+
+    // MARK: - Requests
+
+    @Test func scriptsPostJSONAndReadTheResponse() throws {
+        let sender = ExtensionSender { body, settingID in
+            let text = settingID + String(decoding: body, as: UTF8.self)
+            return .init(status: 201, headers: ["x-kind": "echo"], text: text)
+        }
+        let items = try run(query: "Hi", permissions: ExtensionPermissions(send: true), sender: sender)
+        #expect(items.map(\.title) == [#"201 echo webhook{"query":"Hi"}"#])
+    }
+
+    @Test func requestsNeedThePermission() {
+        let sender = ExtensionSender { _, _ in .init(status: 200, text: "") }
+        #expect(throws: ExtensionError.self) {
+            try run(query: "Hi", permissions: ExtensionPermissions(), sender: sender)
+        }
+        #expect(throws: ExtensionError.self) {
+            try run(query: "Hi", permissions: ExtensionPermissions(send: true), sender: nil)
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func slowRequestsAreStopped() {
+        let sender = ExtensionSender { _, _ in
+            try await Task.sleep(for: .seconds(600))
+            return .init(status: 200, text: "")
+        }
+        #expect(throws: ExtensionError.self) {
+            try run(
+                query: "Hi",
+                permissions: ExtensionPermissions(send: true),
+                sender: sender,
+                limits: ExtensionRuntime.Limits(requestSeconds: 0.1)
+            )
+        }
+    }
+
+    @Test func requestsGoOnlyToTheAddressOfTheSetting() async throws {
+        let sender = ExtensionSender.posting(to: ["webhook": Self.address], session: StubProtocol.session { request in
+            #expect(request.httpMethod == "POST")
+            #expect(request.url == Self.address)
+            #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
+            return (422, ["X-Kind": "Echo"], "Hi!")
+        })
+        #expect(try await sender.send(Data("{}".utf8), "webhook")
+            == .init(status: 422, headers: ["x-kind": "Echo"], text: "Hi!"))
+        await #expect(throws: ExtensionError.self) { try await sender.send(Data("{}".utf8), "other") }
+    }
+
+    @Test func permissionToSendIsNewWhenAnUpdateAddsIt() {
+        let sending = ExtensionPermissions(send: true)
+        #expect(sending.added(to: ExtensionPermissions()) == [ExtensionPermissions.sendName])
+        #expect(sending.added(to: sending).isEmpty)
+    }
+
+    // MARK: - Settings
+
+    @Test func settingsAndThePermissionToSendNeedEachOther() throws {
+        let setting = Self.setting
+        try manifest(settings: [setting]).validate()
+        try manifest(settings: []).validate()
+        #expect(throws: ExtensionError.self) {
+            try manifest(settings: [setting], permissions: ExtensionPermissions()).validate()
+        }
+        #expect(throws: ExtensionError.self) {
+            try manifest(settings: [], permissions: ExtensionPermissions(send: true)).validate()
+        }
+        #expect(throws: ExtensionError.self) { try manifest(settings: [setting, setting]).validate() }
+    }
+
+    @Test @MainActor func addressesMustBeSecure() {
+        #expect(ExtensionSettings.address(from: " https://hook.example.com/secret\n") == Self.address)
+        for text in ["", "hello", "http://hook.example.com/a", "https://localhost/a", "https://me:pw@example.com/a"] {
+            #expect(ExtensionSettings.address(from: text) == nil)
+        }
+    }
+
+    @Test @MainActor func addressesAreSavedForThePersonOnlyUntilTheExtensionIsUninstalled() throws {
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manager = try manager(in: root, settings: [Self.setting])
+        try manager.settings.setAddress(Self.address, of: "webhook", ofExtension: "test")
+
+        let directory = root.appending(path: "ExtensionSettings")
+        #expect(ExtensionSettings(directory: directory).addresses(ofExtension: "test") == ["webhook": Self.address])
+        #expect(ExtensionSettings(directory: directory).addresses(ofExtension: "other").isEmpty)
+        let file = directory.appending(path: "test.json")
+        let attributes = try FileManager.default.attributesOfItem(atPath: file.path)
+        #expect(attributes[.posixPermissions] as? Int == 0o600)
+
+        manager.uninstall("test")
+        #expect(manager.settings.addresses(ofExtension: "test").isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+    }
+
+    @Test @MainActor func commandsOpenTheSettingsUntilTheyAreComplete() throws {
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manager = try manager(in: root, settings: [Self.setting])
+        let model = LauncherModel(defaults: isolatedDefaults(named: #function), extensions: manager)
+        var openedSettings: [String] = []
+        model.onOpenExtensionSettings = { openedSettings.append($0) }
+
+        model.runExtensionCommand(extensionID: "test", commandID: "run")
+        #expect(openedSettings == ["test"])
+        #expect(model.commandSession == nil)
+
+        try manager.settings.setAddress(Self.address, of: "webhook", ofExtension: "test")
+        model.runExtensionCommand(extensionID: "test", commandID: "run")
+        #expect(openedSettings == ["test"])
+        #expect(model.commandSession?.title == "Run Live")
+
+        model.goBack()
+        model.query = "run live"
+        try #require(model.selectedResult?.isExtensionCommand == true)
+        #expect(model.chooseOption(.openExtensionSettings(id: "test")))
+        #expect(openedSettings == ["test", "test"])
+    }
+
+    @Test @MainActor func settingsWindowSavesAndRemovesAddresses() throws {
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manager = try manager(in: root, settings: [Self.setting])
+        let model = try SettingsModel(defaults: isolatedDefaults(named: #function), extensions: manager)
+        model.open(.extensions)
+        #expect(model.controls == [.manageExtensions, .extensionSettings(id: "test")])
+        model.activate(.extensionSettings(id: "test"))
+        #expect(model.openExtension?.id == "test")
+        #expect(model.selectedControl == .address(settingID: "webhook"))
+
+        model.typeAddress("http://hook.example.com/secret", of: "webhook")
+        model.activateSelectedControl()
+        #expect(model.savedAddress(of: "webhook") == nil)
+        #expect(model.addressErrors["webhook"] != nil)
+        model.typeAddress(Self.address.absoluteString, of: "webhook")
+        #expect(model.addressErrors.isEmpty)
+        model.activateSelectedControl()
+        #expect(model.savedAddress(of: "webhook") == Self.address)
+        #expect(model.typedAddress(of: "webhook").isEmpty)
+
+        model.activate(.removeAddress(settingID: "webhook"))
+        #expect(model.savedAddress(of: "webhook") == nil)
+
+        #expect(model.goBack())
+        #expect(model.openExtension == nil)
+        #expect(model.selectedControl == .extensionSettings(id: "test"))
+        #expect(!model.goBack())
+    }
+
+    @Test @MainActor func extensionsWithoutSettingsHaveNoPage() throws {
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = try SettingsModel(defaults: isolatedDefaults(named: #function), extensions: try manager(in: root))
+        model.openSettings(ofExtension: "test")
+        #expect(model.openExtension == nil)
+        #expect(model.selectedControl == nil)
+        #expect(model.controls == [.manageExtensions])
+    }
+
+    // MARK: - Launcher
+
+    @Test @MainActor func liveCommandRunsForTheLatestTextAndCopiesItsResult() async throws {
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let clipboardHistory = ClipboardHistory(defaults: isolatedDefaults(named: #function + ".clipboard"))
+        let model = LauncherModel(
+            defaults: isolatedDefaults(named: #function),
+            clipboardHistory: clipboardHistory,
+            extensions: try manager(in: root, script: """
+                beacon.registerCommand("run", (query) => {
+                  if (query === "fail") throw new Error("no luck");
+                  return [{ title: query + "!", action: { type: "copy", text: query + "!" } }];
+                });
+                """)
+        )
+        var dismissalCount = 0
+        model.onDismiss = { dismissalCount += 1 }
+
+        model.runExtensionCommand(extensionID: "test", commandID: "run")
+        #expect(model.commandSession?.isLoading == false)
+        #expect(model.results.isEmpty)
+
+        model.query = "a"
+        model.query = "ab"
+        #expect(model.commandSession?.isLoading == true)
+        try await waitUntil { model.commandSession?.isLoading == false }
+        #expect(model.results.map(\.title) == ["ab!"])
+
+        model.query = "abc"
+        #expect(model.results.map(\.title) == ["ab!"])
+        #expect(model.selectedResult == nil)
+        model.runSelected()
+        #expect(dismissalCount == 0)
+        try await waitUntil { model.commandSession?.isLoading == false }
+        #expect(model.selectedResult?.title == "abc!")
+
+        model.query = "fail"
+        try await waitUntil { model.commandSession?.isLoading == false }
+        #expect(model.results.isEmpty)
+        #expect(model.commandSession?.errorMessage?.contains("no luck") == true)
+
+        model.query = " "
+        #expect(model.commandSession?.isLoading == false)
+        #expect(model.commandSession?.errorMessage == nil)
+        model.goBack()
+        #expect(model.commandSession == nil)
+    }
+
+    @Test @MainActor func pastingCopiesTheTextAndReturnsToTheFieldOnceTheLauncherIsClosed() async throws {
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("BeaconTests-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        let workspace = WorkspaceSpy()
+        let model = LauncherModel(
+            defaults: isolatedDefaults(named: #function),
+            clipboardHistory: ClipboardHistory(
+                pasteboard: pasteboard,
+                storageURL: root.appending(path: "ClipboardHistory.json"),
+                defaults: isolatedDefaults(named: #function + ".clipboard")
+            ),
+            extensions: try manager(in: root, script: """
+                beacon.registerCommand("run", (query) => [{ title: query, action: { type: "paste", text: query } }]);
+                """),
+            workspace: workspace
+        )
+        var pasteCountWhenDismissed: Int?
+        model.onDismiss = { pasteCountWhenDismissed = workspace.pasteCount }
+
+        model.runExtensionCommand(extensionID: "test", commandID: "run")
+        model.query = "Hi!"
+        try await waitUntil { model.selectedResult != nil }
+        #expect(model.chooseOption(.copy("Hi!")))
+        #expect(workspace.pasteCount == 0)
+
+        model.runSelected()
+        #expect(pasteboard.string(forType: .string) == "Hi!")
+        #expect(pasteCountWhenDismissed == 0)
+        #expect(workspace.pasteCount == 1)
+    }
+
+    @Test func scriptsPasteOnlyTheTextTheyShow() throws {
+        func run(_ item: String) throws -> [ExtensionItem] {
+            try ExtensionRuntime.runCommand(
+                "run",
+                source: "beacon.registerCommand('run', () => [\(item)]);",
+                access: ExtensionAccess(permissions: ExtensionPermissions())
+            )
+        }
+        #expect(try run("{ title: 'a', action: { type: 'paste', text: 'a' } }").map(\.action) == [.paste("a")])
+        #expect(throws: ExtensionError.self) { try run("{ title: 'a', action: { type: 'paste', text: 'b' } }") }
+        #expect(throws: ExtensionError.self) {
+            try run("""
+                { title: 'a', action: { type: 'copy', text: 'a' }, \
+                options: [{ title: 'a', action: { type: 'paste', text: 'b' } }] }
+                """)
+        }
+    }
+
+    @Test @MainActor func textIsNotPastedIntoButtonsAndLists() {
+        for role in [nil, "AXTextField", "AXTextArea", "AXWebArea"] {
+            #expect(FocusedField.mightAcceptText(role: role))
+        }
+        for role in ["AXButton", "AXOutline", "AXTable"] {
+            #expect(!FocusedField.mightAcceptText(role: role))
+        }
+    }
+
+    // MARK: - Helpers
+
+    private static let setting = ExtensionManifest.Setting(id: "webhook", title: "Webhook", type: .url)
+
+    private func run(
+        query: String,
+        permissions: ExtensionPermissions,
+        sender: ExtensionSender?,
+        limits: ExtensionRuntime.Limits = ExtensionRuntime.Limits()
+    ) throws -> [ExtensionItem] {
+        try ExtensionRuntime.runCommand(
+            "run",
+            source: """
+                beacon.registerCommand("run", (query) => {
+                  const { status, headers, text } = beacon.post("webhook", { query });
+                  const title = `${status} ${headers["x-kind"]} ${text}`;
+                  return [{ title, action: { type: "copy", text } }];
+                });
+                """,
+            query: query,
+            access: ExtensionAccess(permissions: permissions),
+            sender: sender,
+            limits: limits
+        )
+    }
+
+    private func manifest(
+        settings: [ExtensionManifest.Setting],
+        permissions: ExtensionPermissions? = nil
+    ) -> ExtensionManifest {
+        ExtensionManifest(
+            id: "test",
+            name: "Test Extension",
+            description: "An extension used by the tests.",
+            version: "1.0.0",
+            main: "main.js",
+            commands: [ExtensionManifest.Command(id: "run", title: "Run Live", live: true)],
+            settings: settings,
+            permissions: permissions ?? ExtensionPermissions(send: !settings.isEmpty)
+        )
+    }
+
+    @MainActor
+    private func manager(
+        in root: URL,
+        settings: [ExtensionManifest.Setting] = [],
+        script: String = ""
+    ) throws -> ExtensionManager {
+        let directory = root.appending(path: "installed", directoryHint: .isDirectory)
+        let folder = directory.appending(path: "test", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try JSONEncoder().encode(manifest(settings: settings)).write(to: folder.appending(path: "manifest.json"))
+        try Data(script.utf8).write(to: folder.appending(path: "main.js"))
+        let manager = ExtensionManager(directory: directory, repositoryURL: root)
+        manager.loadInstalledExtensions()
+        return manager
+    }
+}
+
+/// Answers requests without the network. The tests that use it run one after another.
+private final class StubProtocol: URLProtocol, @unchecked Sendable {
+    typealias Response = (status: Int, headers: [String: String], body: String)
+    nonisolated(unsafe) private static var respond: ((URLRequest) -> Response)?
+
+    static func session(respond: @escaping (URLRequest) -> Response) -> URLSession {
+        self.respond = respond
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubProtocol.self]
+        return URLSession(configuration: configuration)
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        guard let response = Self.respond?(request), let url = request.url else { return }
+        let httpResponse = HTTPURLResponse(
+            url: url, statusCode: response.status, httpVersion: nil, headerFields: response.headers
+        )!
+        client?.urlProtocol(self, didReceive: httpResponse, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(response.body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}

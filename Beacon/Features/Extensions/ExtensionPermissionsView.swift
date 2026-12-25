@@ -24,6 +24,9 @@ struct ExtensionPermissionsView: View {
                 applicationName(bundleIdentifier).map { ($0, bundleIdentifier) } ?? (bundleIdentifier, "")
             }
             section("links to", permissions.hosts) { ($0, "") }
+            section("sends", permissions.send ? [ExtensionPermissions.sendName] : []) {
+                ($0, "to the addresses you enter in its settings")
+            }
             if listing.needsApproval {
                 confirmation
             }

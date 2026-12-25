@@ -8,6 +8,8 @@ protocol Workspace {
     func open(_ url: URL, inApplication bundleIdentifier: String)
     func openApplication(at url: URL)
     func showInFinder(_ url: URL)
+    /// Pastes the clipboard where the insertion point is in the frontmost application, if it is in a field.
+    func pasteIntoFocusedField()
     func moveToTrash(_ url: URL) async throws
     func icon(forFile path: String) -> NSImage
     func icon(forApplication bundleIdentifier: String) -> NSImage?
@@ -42,6 +44,10 @@ struct SystemWorkspace: Workspace {
 
     func moveToTrash(_ url: URL) async throws {
         _ = try await NSWorkspace.shared.recycle([url])
+    }
+
+    func pasteIntoFocusedField() {
+        FocusedField.paste()
     }
 
     func icon(forFile path: String) -> NSImage {

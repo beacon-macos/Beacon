@@ -85,6 +85,7 @@ extension SettingsView {
                 appearance: dependencies.appearance,
                 shortcuts: dependencies.shortcuts,
                 clipboardHistory: dependencies.clipboardHistory,
+                extensions: dependencies.extensions,
                 updater: dependencies.updater,
                 onManageExtensions: dependencies.launcher.presentExtensions,
                 onInstallUpdate: dependencies.launcher.installUpdate

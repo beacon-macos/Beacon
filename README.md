@@ -122,7 +122,7 @@ The shell and its programs keep running while Beacon is hidden or shows other re
 
 ## Extensions
 
-Extensions add commands to the launcher. Manage them on the launcher's **Extensions** page: search for **Manage Extensions**, or choose **Manage Extensions** under **Extensions** in Beacon Settings. Press `Return` to install or update the selected extension, `⌘⌫` to uninstall it, `→` to reach its buttons, such as the one that shows its permissions, and `Esc` to go back. Beacon downloads extensions from the [dhkey/extensions](https://github.com/dhkey/extensions) repository, which also documents how to write one.
+Extensions add commands to the launcher. Manage them on the launcher's **Extensions** page: search for **Manage Extensions**, or choose **Manage Extensions** under **Extensions** in Beacon Settings. Press `Return` to install or update the selected extension, `⌘⌫` to uninstall it, `→` to reach its buttons, such as the one that shows its permissions, and `Esc` to go back. Beacon downloads extensions from the [dhkey/beacon-extensions](https://github.com/dhkey/beacon-extensions) repository, which also documents how to write one.
 
 <p align="center">
   <picture>
@@ -133,7 +133,11 @@ Extensions add commands to the launcher. Manage them on the launcher's **Extensi
 
 For example, the **Visual Studio Code** extension adds an **Open Recent Project** command. Run it, type to filter your recent projects and workspaces, and press `Return` to open the selected one in Visual Studio Code. Press `Esc` to go back to all results.
 
-Extensions are JavaScript files that Beacon runs without network access. Each one lists the files it reads, the applications it opens items in, and the sites it links to; Beacon shows that list and waits for you to allow it before it installs an extension or an update that asks for more, and refuses everything else. Extensions can never ask for the data of browsers, password managers, or messengers, open items in a terminal, or run applications and scripts. Beacon installs only files that match the checksums in the extension catalog.
+Some commands work with the text you type instead of searching it. The search field then grows with the text, `⇧Return` starts a new line, and `Return` can paste the result into the field that you opened Beacon from; choose **Copy** with `⌘K` to only copy it. To paste, Beacon needs your permission under **Privacy & Security › Accessibility** in System Settings.
+
+An extension that works with a service of yours, such as a webhook, has its own page under **Extensions** in Beacon Settings, where you enter the address. It opens by itself the first time you run the extension's command. Uninstalling the extension deletes what you entered.
+
+Extensions are JavaScript files that Beacon runs without network access, except to send data to the addresses you enter in their settings. Each one lists the files it reads, the applications it opens items in, the sites it links to, and whether it sends data to those addresses; Beacon shows that list and waits for you to allow it before it installs an extension or an update that asks for more, and refuses everything else. Extensions can never ask for the data of browsers, password managers, or messengers, open items in a terminal, or run applications and scripts. Beacon installs only files that match the checksums in the extension catalog.
 
 ## Appearance and settings
 
@@ -143,7 +147,7 @@ Beacon comes in light and dark, and can follow the system.
 | --- | --- |
 | <img src="docs/images/launcher-light.png" alt="Beacon launcher in the light appearance"> | <img src="docs/images/launcher-dark.png" alt="Beacon launcher in the dark appearance"> |
 
-Open **Beacon Settings** from the launcher or the menu-bar item to choose the appearance, record a different global shortcut, and manage extensions, clipboard history, and updates, each on its own tab.
+Open **Beacon Settings** from the launcher or the menu-bar item to choose the appearance, record a different global shortcut, and manage extensions with their settings, clipboard history, and updates, each on its own tab.
 
 | Keys | Action |
 | --- | --- |
@@ -152,7 +156,8 @@ Open **Beacon Settings** from the launcher or the menu-bar item to choose the ap
 | `⌃Tab` `⌃⇧Tab` | Go to the next or previous tab |
 | `↓` `↑` | Move from the tabs through the settings, and back |
 | `Return` | Change the selected setting or press its button |
-| `Esc` `⌘W` | Close the window |
+| `Esc` | Go back from the settings of an extension, or close the window |
+| `⌘W` | Close the window |
 
 <details>
 <summary><b>Show the settings window</b></summary>
@@ -177,7 +182,7 @@ Turn on **Install updates automatically** in Beacon Settings to download new ver
 
 ## Privacy
 
-Beacon indexes application metadata and keeps clipboard history locally. A web-search result opens Google in your default browser only when you choose it. Beacon contacts GitHub only to check for and download Beacon updates and to show and install extensions on the Extensions page, and downloads exchange rates only when you type a currency conversion and the saved rates are over six hours old.
+Beacon indexes application metadata and keeps clipboard history locally. A web-search result opens Google in your default browser only when you choose it. Beacon contacts GitHub only to check for and download Beacon updates and to show and install extensions on the Extensions page, sends data to the addresses in the settings of your extensions only when their commands run, and downloads exchange rates only when you type a currency conversion and the saved rates are over six hours old.
 
 ## Build from source
 

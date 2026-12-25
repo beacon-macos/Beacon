@@ -56,6 +56,9 @@ struct ExtensionResults {
                 action: .extensionAction(option.action)
             )
         }
+        if case .paste(let text) = item.action {
+            return customOptions + [ResultOption(title: "Copy", symbolName: "doc.on.doc", action: .copy(text))]
+        }
         guard case .open(let target, _) = item.action, let url = ExtensionAction.url(forTarget: target) else {
             return customOptions
         }
@@ -84,6 +87,10 @@ struct ExtensionResults {
             options.append(uninstallOption(forExtension: listing.id))
         }
         return options
+    }
+
+    static func settingsOption(forExtension id: String) -> ResultOption {
+        ResultOption(title: "Extension Settings…", symbolName: "gearshape", action: .openExtensionSettings(id: id))
     }
 
     static func uninstallOption(forExtension id: String) -> ResultOption {

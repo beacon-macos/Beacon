@@ -7,11 +7,11 @@ struct LauncherSearchBar: View {
     let scheme: ColorScheme
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(alignment: .top, spacing: 10) {
             Image(systemName: "chevron.right")
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(Color.beaconAccent(scheme))
-                .frame(width: 20)
+                .frame(width: 20, height: Self.lineHeight)
                 .accessibilityHidden(true)
 
             if let chip = model.page.chip {
@@ -23,17 +23,27 @@ struct LauncherSearchBar: View {
                     .font(.beacon(16))
                     .foregroundStyle(Color.beaconMuted(scheme))
                     .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity, minHeight: Self.lineHeight, alignment: .leading)
+            } else if model.isEditingLongText {
+                searchField(axis: .vertical)
+                    .lineLimit(1...Self.maximumLineCount)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 3.5)
             } else {
-                searchField
+                searchField(axis: .horizontal)
+                    .frame(minHeight: Self.lineHeight)
             }
         }
         .padding(.horizontal, 14)
-        .frame(height: 52)
+        .padding(.vertical, 13)
     }
 
-    private var searchField: some View {
-        TextField(model.page.searchPlaceholder, text: $model.query)
+    private static let lineHeight: CGFloat = 26
+    /// Leaves room for the results below. Longer text scrolls.
+    private static let maximumLineCount = 14
+
+    private func searchField(axis: Axis) -> some View {
+        TextField(model.page.searchPlaceholder, text: $model.query, axis: axis)
             .textFieldStyle(.plain)
             .font(.beacon(16))
             .foregroundStyle(Color.beaconInk(scheme))

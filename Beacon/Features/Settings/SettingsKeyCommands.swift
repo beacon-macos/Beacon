@@ -2,7 +2,9 @@ import AppKit
 
 extension SettingsModel {
     /// Space and Tab stay with macOS, whose keyboard navigation uses them to reach and press controls.
-    func handleKeyDown(_ event: NSEvent) -> Bool {
+    func handleKeyDown(_ event: NSEvent, isEditingText: Bool = false) -> Bool {
+        // The arrows move the insertion point.
+        if isEditingText, [Key.leftArrow, Key.rightArrow].contains(event.keyCode) { return false }
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
         switch modifiers {
         case []: return handleKey(event.keyCode, isRepeat: event.isARepeat)

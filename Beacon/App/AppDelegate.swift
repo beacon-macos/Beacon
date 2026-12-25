@@ -31,10 +31,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func showSettings() {
+        showSettings(ofExtension: nil)
+    }
+
+    private func showSettings(ofExtension extensionID: String?) {
         if dependencies.setup.isNeeded {
             setupController.show()
         } else {
-            settingsController.show()
+            settingsController.show(settingsOfExtension: extensionID)
         }
     }
 
@@ -86,6 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         launcher.onPresent = { [weak self] in self?.launcherController.show() }
         launcher.onDismiss = { [weak self] in self?.launcherController.hide() }
         launcher.onOpenSettings = { [weak self] in self?.showSettings() }
+        launcher.onOpenExtensionSettings = { [weak self] in self?.showSettings(ofExtension: $0) }
         launcherController.onHide = { [weak self] in self?.installUpdateIfIdle() }
         dependencies.terminal.onProgramEnd = { [weak self] in self?.installUpdateIfIdle() }
         dependencies.updater.onUpdatePrepared = { [weak self] in self?.installUpdateIfIdle() }

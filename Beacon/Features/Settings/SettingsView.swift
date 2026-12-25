@@ -23,7 +23,7 @@ struct SettingsView: View {
                     .accessibilityIdentifier("settingsView")
             }
             .scrollBounceBehavior(.basedOnSize)
-            .id(model.tab)
+            .id(model.openExtension?.id ?? model.tab.rawValue)
             // The same height for every tab keeps the window still while switching.
             .frame(height: 240)
             BeaconRule(scheme: scheme)
@@ -45,7 +45,12 @@ struct SettingsView: View {
     private var section: some View {
         switch model.tab {
         case .general: GeneralSettingsSection(model: model)
-        case .extensions: ExtensionSettingsSection(model: model)
+        case .extensions:
+            if let installedExtension = model.openExtension {
+                ExtensionSettingsPage(installedExtension: installedExtension, model: model)
+            } else {
+                ExtensionSettingsSection(model: model)
+            }
         case .clipboard: ClipboardSettingsSection(model: model)
         case .updates: UpdateSettingsSection(model: model)
         case .keyboard: KeyboardSettingsSection(scheme: scheme)

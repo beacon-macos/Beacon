@@ -88,12 +88,21 @@ struct LauncherFooter: View {
     private var returnAction: String {
         switch model.selectedResult?.target {
         case .copy, .clipboardEntry: "copy"
+        case .extensionItem(let item): returnAction(for: item.action)
         case .savedCommand: "run"
         case .saveCommand: "save"
         case .reloadExchangeRates: "try again"
         case .checkForUpdates: "check"
         case .update: model.updater.canInstallUpdate ? "update" : "download"
         default: "open"
+        }
+    }
+
+    private func returnAction(for action: ExtensionAction) -> String {
+        switch action {
+        case .open: "open"
+        case .copy: "copy"
+        case .paste: "paste"
         }
     }
 

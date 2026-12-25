@@ -26,7 +26,7 @@ The code is organized in vertical slices: everything a feature needs, from its l
 - `Beacon/Features/Calculator/`: arithmetic, currency conversion, and exchange rates
 - `Beacon/Features/Clipboard/`: recording, skipping private items, and saving the clipboard history
 - `Beacon/Features/Terminal/`: the person's shell on the launcher's terminal page: its process in a pseudo-terminal, the parser and the screen that its output changes (`TerminalParser`, `TerminalScreen`), the visible and selected lines (`TerminalViewport`), the view that turns events into input (`TerminalScreenView`), and what draws the lines (`TerminalRenderer`); also the commands that the person saved to run them from the launcher; extensions must never reach any of it
-- `Beacon/Features/Extensions/`: extension manifests, installing from `dhkey/extensions`, the JavaScriptCore runtime with its host API, and the permissions that limit what extensions read and open
+- `Beacon/Features/Extensions/`: extension manifests, installing from `dhkey/beacon-extensions`, the JavaScriptCore runtime with its host API, and the permissions that limit what extensions read and open
 - `Beacon/Features/Shortcuts/`: the global shortcut, its registration, and its recorder
 - `Beacon/Features/Appearance/`: the theme and its picker
 - `Beacon/Features/Updates/`: checking GitHub Releases, verifying and installing updates, and relaunching
@@ -54,7 +54,7 @@ How the parts work together:
 - Do not write comments by default. Never restate what the code, a name, or a type already says, and do not add file headers or a doc comment to every declaration. Comment only in rare cases, when the reason cannot be seen in the code: a workaround for macOS behavior, a security constraint, a protocol code, or an invariant that is easy to break. Prefer a clearer name to a comment.
 - Keep UI-bound mutable state and AppKit interactions on `@MainActor`.
 - Keep slow filesystem discovery and extension scripts away from the main actor.
-- Keep the extension host API in `ExtensionRuntime.swift` small and read-only, and check every path and address that a script supplies with `ExtensionAccess`. Document any change to it in the `dhkey/extensions` CONTRIBUTING guide, and keep the rules in `ExtensionPermissions.swift` the same as in its `scripts/validate.mjs`.
+- Keep the extension host API in `ExtensionRuntime.swift` small and read-only, and check every path and address that a script supplies with `ExtensionAccess`. Scripts reach the network only through `ExtensionSender`, which posts to the addresses that the person entered in `ExtensionSettings`, and never see them. Beacon must not know anything about a particular extension. Document any change to it in the `dhkey/extensions` CONTRIBUTING guide, and keep the rules in `ExtensionPermissions.swift` the same as in its `scripts/validate.mjs`.
 - Preserve keyboard-first behavior: arrow-key navigation, Return to launch, Escape to dismiss, and the configurable global shortcut.
 - Preserve accessibility labels and identifiers when changing interactive UI.
 - Add or update tests for search normalization, ranking, selection, persistence, and other testable behavior changes.

@@ -33,6 +33,10 @@ struct LauncherKeyCommands: ViewModifier {
     }
 
     private func move(by offset: Int, _ keyPress: KeyPress) -> KeyPress.Result {
+        if model.isEditingLongText, model.optionsMenu == nil, !model.isSettingsButtonSelected, model.selectedIndex == 0,
+           canMoveInsertionPoint(by: offset) {
+            return .ignored
+        }
         if keyPress.modifiers.contains(.option), model.optionsMenu == nil, model.canReorderFavoriteForSelection {
             model.moveFavoriteForSelection(by: offset)
         } else {
@@ -48,8 +52,19 @@ struct LauncherKeyCommands: ViewModifier {
         return model.moveExtensionButtonSelection(by: offset) ? .handled : .ignored
     }
 
+    private var editor: NSTextView? {
+        NSApp.keyWindow?.firstResponder as? NSTextView
+    }
+
+    /// Whether the text has another line above or below the insertion point.
+    private func canMoveInsertionPoint(by offset: Int) -> Bool {
+        guard let editor else { return false }
+        let edge = offset < 0 ? 0 : editor.string.utf16.count
+        return editor.lineOrigin(at: editor.selectedRange().location) != editor.lineOrigin(at: edge)
+    }
+
     private var isInsertionPointAtEnd: Bool {
-        guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView else { return true }
+        guard let editor else { return true }
         return editor.selectedRange() == NSRange(location: editor.string.utf16.count, length: 0)
     }
 
@@ -57,6 +72,14 @@ struct LauncherKeyCommands: ViewModifier {
     private func run(_ keyPress: KeyPress) -> KeyPress.Result {
         // Holding Return must not confirm what the first press only asked about.
         guard keyPress.phase == .down else { return .handled }
+        if model.isEditingLongText, model.optionsMenu == nil, let editor {
+            // Return also confirms text that an input method is still composing.
+            if editor.hasMarkedText() { return .ignored }
+            if !keyPress.modifiers.isDisjoint(with: [.shift, .option]) {
+                editor.insertNewlineIgnoringFieldEditor(nil)
+                return .handled
+            }
+        }
         guard model.optionsMenu != nil || model.isSettingsButtonSelected || model.selectedExtensionButton != nil
                 || model.isQueryBlank else {
             return .ignored
@@ -71,5 +94,11 @@ struct LauncherKeyCommands: ViewModifier {
               keyPress.key == "k" || NSApp.currentEvent?.characters == "k" else { return .ignored }
         model.toggleOptions()
         return .handled
+    }
+}
+
+private extension NSTextView {
+    func lineOrigin(at location: Int) -> CGFloat {
+        firstRect(forCharacterRange: NSRange(location: location, length: 0), actualRange: nil).minY
     }
 }
