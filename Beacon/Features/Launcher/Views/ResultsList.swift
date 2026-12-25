@@ -90,8 +90,8 @@ struct ResultsList: View {
         let pointerLocation = NSEvent.mouseLocation
         guard pointerLocation != lastPointerLocation else { return }
         lastPointerLocation = pointerLocation
-        // The rows still notice a pointer that moves over the options in front of them.
-        guard model.optionsMenu == nil else { return }
+        // The rows still notice a pointer that moves over the options or the image in front of them.
+        guard model.optionsMenu == nil, model.imagePreview == nil else { return }
         model.selectResult(at: index)
     }
 

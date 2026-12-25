@@ -36,6 +36,8 @@ final class Updater {
 
     var onChange: (() -> Void)?
     var onUpdatePrepared: (() -> Void)?
+    /// Runs before the new version replaces this one, with the address of the verified new version.
+    var onWillInstallUpdate: ((URL) -> Void)?
 
     let currentVersion: String
     private let applicationURL: URL
@@ -191,6 +193,7 @@ final class Updater {
     /// The running process keeps its code mapped, so it can be replaced right before relaunching.
     func installPreparedUpdate() throws {
         guard phase == .ready, let preparedApplicationURL else { return }
+        onWillInstallUpdate?(preparedApplicationURL)
         _ = try FileManager.default.replaceItemAt(applicationURL, withItemAt: preparedApplicationURL)
         try? FileManager.default.removeItem(at: preparedApplicationURL.deletingLastPathComponent())
         self.preparedApplicationURL = nil

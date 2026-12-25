@@ -36,7 +36,7 @@ Open Beacon from anywhere with a global keyboard shortcut, search installed apps
 | --- | --- |
 | 🔎 **Search** | Fuzzy matching across system and user applications, including Finder and the utilities of macOS, that ignores case and diacritics, with web search as a fallback |
 | 🧮 **[Calculator](#calculator-and-currencies)** | Arithmetic and currency conversion, such as `2+2` or `2$ in uah`, in any language |
-| 📋&nbsp;**[Clipboard&nbsp;history](#clipboard-history)** | The last 100 texts you copied, kept on your Mac |
+| 📋&nbsp;**[Clipboard&nbsp;history](#clipboard-history)** | The last 100 texts and images you copied, encrypted on your Mac |
 | 💻 **[Quick&nbsp;terminal](#quick-terminal)** | Type `>` to use your shell with its completion and aliases, or programs such as vim, right in the launcher |
 | 🧩 **[Extensions](#extensions)** | More commands, such as opening recent Visual Studio Code projects |
 | ⭐ **Favorites** | Add, remove, and rearrange them from the keyboard |
@@ -95,7 +95,7 @@ Type a currency conversion in any language, such as `2$ in uah`, `100 евро �
 
 ## Clipboard history
 
-When clipboard history is on, Beacon remembers the last 100 texts you copy. Search for **Clipboard History** and press `Return` to open it, type to filter the items, and press `Return` to copy the selected one back to the clipboard. Press `⌘⌫` to delete the selected item, and `Esc` to go back. Add **Clipboard History** to your favorites from its `⌘K` options to open it with a single `Return`.
+When clipboard history is on, Beacon remembers the last 100 texts and images you copy. Search for **Clipboard History** and press `Return` to open it, type to filter the items, and press `Return` to paste the selected one into the field that you opened Beacon from. To paste, Beacon needs your permission under **Privacy & Security › Accessibility** in System Settings; without it, the item is only copied. On an image, `Return` first shows it large inside the launcher, and `Return` again pastes it; `Esc` goes back to the list. Choose **Copy** with `⌘K` to only copy the item, or **Paste** to paste an image without looking at it. Type `image` to see only images. Press `⌘⌫` to delete the selected item, and `Esc` to go back. Add **Clipboard History** to your favorites from its `⌘K` options to open it with a single `Return`.
 
 <p align="center">
   <picture>
@@ -104,7 +104,9 @@ When clipboard history is on, Beacon remembers the last 100 texts you copy. Sear
   </picture>
 </p>
 
-Beacon skips passwords and other items that apps such as password managers mark as private, and does not record copied files. The history stays on your Mac. Turn it off, or clear it, under **Clipboard** in Beacon Settings; turning it off deletes the saved history.
+Beacon skips passwords and other items that apps such as password managers mark as private, and does not record copied files. It keeps images of up to 25 MB, and up to 200 MB of them in total.
+
+The history stays on your Mac, encrypted with a key in your macOS keychain, and is left out of Time Machine backups. macOS gives the key only to Beacon, so other programs cannot read the saved history, and extensions have no access to it at all. An update that Beacon installs itself keeps the history. After you install another version by hand, the history starts anew, because macOS treats it as a different application. While something is on the clipboard itself, other programs can read it, as with anything you copy. Turn it off, or clear it, under **Clipboard** in Beacon Settings; turning it off deletes the saved history.
 
 ## Quick terminal
 

@@ -91,7 +91,7 @@ struct EmptyResultsView: View {
             isLoading ? "Loading extensions" : noResults(orWhenQueryIsEmpty: emptyCatalogTitle)
         case .clipboardHistory:
             model.clipboardHistory.isEnabled
-                ? noResults(orWhenQueryIsEmpty: "Text you copy appears here")
+                ? noResults(orWhenQueryIsEmpty: "Text and images you copy appear here")
                 : "Clipboard history is off"
         // Never empty, because it shows the terminal instead of results.
         case .terminal:

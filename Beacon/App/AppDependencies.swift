@@ -14,9 +14,18 @@ struct AppDependencies {
     let setup: SetupModel
     let launcher: LauncherModel
 
+    private nonisolated static var clipboardKeychainService: String {
+#if DEBUG
+        "com.dhkey.Beacon.ClipboardHistory.Debug"
+#else
+        "com.dhkey.Beacon.ClipboardHistory"
+#endif
+    }
+
     init(
         defaults: UserDefaults = .standard,
-        clipboardStorageURL: URL = ClipboardHistory.defaultStorageURL,
+        clipboardDirectory: URL = ClipboardStore.defaultDirectory,
+        clipboardKeychain: ClipboardKeychain = SystemClipboardKeychain(service: clipboardKeychainService),
         extensionsDirectory: URL = ExtensionManager.defaultDirectory,
         loginService: LoginService = SMAppService.mainApp
     ) {
@@ -24,10 +33,12 @@ struct AppDependencies {
         appearance = AppearanceSettings(defaults: defaults)
         shortcuts = ShortcutSettings(defaults: defaults)
         applications = ApplicationIndex()
-        clipboardHistory = ClipboardHistory(storageURL: clipboardStorageURL, defaults: defaults)
+        let clipboardStore = ClipboardStore(directory: clipboardDirectory, keychain: clipboardKeychain)
+        clipboardHistory = ClipboardHistory(store: clipboardStore, defaults: defaults)
         terminal = TerminalSession()
         extensions = ExtensionManager(directory: extensionsDirectory)
         updater = Updater(defaults: defaults)
+        updater.onWillInstallUpdate = clipboardStore.share(withApplicationAt:)
         loginItem = LoginItem(service: loginService)
         setup = SetupModel(
             clipboardHistory: clipboardHistory,
@@ -78,7 +89,8 @@ extension AppDependencies {
             .appending(path: "BeaconUITests-\(UUID().uuidString)", directoryHint: .isDirectory)
         return AppDependencies(
             defaults: defaults,
-            clipboardStorageURL: temporaryDirectory.appending(path: "ClipboardHistory.json"),
+            clipboardDirectory: temporaryDirectory,
+            clipboardKeychain: InMemoryClipboardKeychain(),
             extensionsDirectory: environment["BEACON_UI_TEST_EXTENSIONS_DIRECTORY"]
                 .map { URL(filePath: $0, directoryHint: .isDirectory) }
                 ?? temporaryDirectory.appending(path: "Extensions", directoryHint: .isDirectory),

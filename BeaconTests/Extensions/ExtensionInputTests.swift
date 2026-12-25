@@ -359,9 +359,8 @@ struct ExtensionInputTests {
         let model = LauncherModel(
             defaults: isolatedDefaults(named: #function),
             clipboardHistory: ClipboardHistory(
-                pasteboard: pasteboard,
-                storageURL: root.appending(path: "ClipboardHistory.json"),
-                defaults: isolatedDefaults(named: #function + ".clipboard")
+                defaults: isolatedDefaults(named: #function + ".clipboard"),
+                pasteboard: pasteboard
             ),
             extensions: try manager(in: root, script: """
                 beacon.registerCommand("run", (query) => [{ title: query, action: { type: "paste", text: query } }]);
