@@ -81,6 +81,24 @@ struct ExtensionTests {
             """, access: Self.access)) == [])
     }
 
+    @Test(arguments: ["open-recent", "missing", "broken"])
+    func runtimeReleasesTheScriptAfterARun(commandID: String) {
+        let script = Self.script + """
+            beacon.registerCommand("broken", () => { throw new Error("boom"); });
+            """
+        weak var releasedWithScript: ReleaseProbe?
+        autoreleasepool {
+            let probe = ReleaseProbe()
+            releasedWithScript = probe
+            let sender = ExtensionSender { _, _ in
+                withExtendedLifetime(probe) { ExtensionSender.Response(status: 200, text: "") }
+            }
+            _ = try? ExtensionRuntime.runCommand(commandID, source: script, access: Self.access, sender: sender)
+        }
+
+        #expect(releasedWithScript == nil)
+    }
+
     @Test func runtimeReadsFilesAndSQLiteDatabases() throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -670,6 +688,8 @@ struct ExtensionTests {
         }
     }
 }
+
+private final class ReleaseProbe: Sendable {}
 
 @MainActor
 private final class ChangeFlag {
