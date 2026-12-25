@@ -173,6 +173,56 @@ struct UpdaterTests {
         #expect(!model.chooseOption(.toggleFavorite))
     }
 
+    @Test @MainActor func updateIsAnnouncedUntilItIsSeen() {
+        let defaults = isolatedDefaults(named: #function)
+        #expect(!Updater(defaults: defaults, currentVersion: "1.9.0").hasUnseenUpdate)
+        #expect(!Updater(defaults: defaults, currentVersion: "1.9.0").hasUnseenUpdate)
+
+        #expect(Updater(defaults: defaults, currentVersion: "1.10.0").hasUnseenUpdate)
+        let updated = Updater(defaults: defaults, currentVersion: "1.10.0")
+        #expect(updated.hasUnseenUpdate)
+        updated.markUpdateAsSeen()
+        #expect(!updated.hasUnseenUpdate)
+        #expect(!Updater(defaults: defaults, currentVersion: "1.10.0").hasUnseenUpdate)
+
+        #expect(!Updater(defaults: defaults, currentVersion: "1.9.0").hasUnseenUpdate)
+        #expect(!Updater(defaults: defaults, currentVersion: "1.10.0").hasUnseenUpdate)
+    }
+
+    @Test @MainActor func updateFromAVersionWithoutTheNoticeIsAnnounced() {
+        let defaults = isolatedDefaults(named: #function)
+        defaults.set(Date.now, forKey: "lastUpdateCheckDate")
+        let updater = Updater(defaults: defaults, currentVersion: "1.15.0")
+        #expect(updater.hasUnseenUpdate)
+        updater.markUpdateAsSeen()
+        #expect(!Updater(defaults: defaults, currentVersion: "1.15.0").hasUnseenUpdate)
+    }
+
+    @Test @MainActor func updateNoticeOnTheHomePageOpensTheChangelog() {
+        let defaults = isolatedDefaults(named: #function)
+        defaults.set("1.4.0", forKey: "lastSeenVersion")
+        let updater = Updater(defaults: defaults, currentVersion: "1.5.0")
+        let workspace = WorkspaceSpy()
+        let model = LauncherModel(defaults: defaults, updater: updater, workspace: workspace)
+        var dismissCount = 0
+        model.onDismiss = { dismissCount += 1 }
+        #expect(model.isShowingUpdateNotice)
+
+        model.openClipboardHistory()
+        #expect(!model.isShowingUpdateNotice)
+        model.goBack()
+        #expect(model.isShowingUpdateNotice)
+
+        model.openChangelog()
+        #expect(workspace.openedURLs == [
+            URL(string: "https://github.com/dhkey/Beacon/blob/v1.5.0/CHANGELOG.md")!
+        ])
+        #expect(dismissCount == 1)
+
+        updater.markUpdateAsSeen()
+        #expect(!model.isShowingUpdateNotice)
+    }
+
     @Test @MainActor func automaticUpdateIsPreparedAndReplacesTheApplication() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
