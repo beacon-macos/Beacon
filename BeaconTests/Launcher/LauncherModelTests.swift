@@ -117,6 +117,33 @@ struct LauncherModelTests {
         #expect(model.results.first?.id == LauncherResultID.settings)
     }
 
+    @Test @MainActor func movingUpFromTheFirstResultSelectsTheSettingsButton() {
+        let model = LauncherModel(defaults: isolatedDefaults(named: #function))
+        model.query = "a"
+        #expect(model.results.count > 1)
+
+        model.moveSelection(by: -1, wraps: false)
+        #expect(!model.isSettingsButtonSelected)
+        #expect(model.selectedIndex == 0)
+
+        model.moveSelection(by: -1)
+        #expect(model.isSettingsButtonSelected)
+
+        model.moveSelection(by: -1)
+        #expect(!model.isSettingsButtonSelected)
+        #expect(model.selectedIndex == model.results.count - 1)
+    }
+
+    @Test @MainActor func movingUpWithoutResultsSelectsTheSettingsButton() {
+        let defaults = isolatedDefaults(named: #function)
+        defaults.set([String](), forKey: FavoritesStore.key)
+        let model = LauncherModel(defaults: defaults)
+        #expect(model.results.isEmpty)
+
+        model.moveSelection(by: -1)
+        #expect(model.isSettingsButtonSelected)
+    }
+
     @Test @MainActor func rewritingTheSameQueryKeepsTheSelection() {
         let model = LauncherModel(defaults: isolatedDefaults(named: #function))
         model.query = "a"

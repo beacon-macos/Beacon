@@ -270,7 +270,8 @@ extension LauncherModel {
         return results[selectedIndex]
     }
 
-    func moveSelection(by offset: Int) {
+    /// Moving up from the first result goes around to the settings button, unless `wraps` is `false`.
+    func moveSelection(by offset: Int, wraps: Bool = true) {
         guard offset != 0 else { return }
         guard optionsMenu == nil else {
             optionsMenu?.moveSelection(by: offset)
@@ -278,14 +279,15 @@ extension LauncherModel {
         }
         selectedExtensionButton = nil
         guard !results.isEmpty else {
-            if offset > 0 {
+            if offset > 0 || wraps {
                 isSettingsButtonSelected = true
             }
             return
         }
 
         let currentPosition = isSettingsButtonSelected ? results.count : selectedIndex
-        let nextPosition = min(max(currentPosition + offset, 0), results.count)
+        let goesAround = wraps && currentPosition == 0 && offset < 0
+        let nextPosition = goesAround ? results.count : min(max(currentPosition + offset, 0), results.count)
         isSettingsButtonSelected = nextPosition == results.count
         selectedIndex = min(nextPosition, results.count - 1)
     }

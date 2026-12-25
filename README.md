@@ -63,7 +63,7 @@ The PKG provides a guided installer, while the ZIP contains the standalone appli
 | Keys | Action |
 | --- | --- |
 | `⌥ Space` | Show or hide Beacon |
-| `↑` `↓` | Move through results |
+| `↑` `↓` | Move through results; `↑` on the first one goes to the settings button |
 | `Return` | Open the selected result |
 | `⌘K` | Show the options of the selected result, such as adding it to your favorites or moving an application to the Trash |
 | `⌥↑` `⌥↓` | Rearrange favorites |
