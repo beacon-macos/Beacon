@@ -147,7 +147,7 @@ Beacon comes in light and dark, and can follow the system.
 | --- | --- |
 | <img src="docs/images/launcher-light.png" alt="Beacon launcher in the light appearance"> | <img src="docs/images/launcher-dark.png" alt="Beacon launcher in the dark appearance"> |
 
-Open **Beacon Settings** from the launcher or the menu-bar item to choose the appearance, record a different global shortcut, and manage extensions with their settings, clipboard history, and updates, each on its own tab.
+Open **Beacon Settings** from the launcher or the menu-bar item to choose the appearance, record a different global shortcut, and manage extensions with their settings, clipboard history, and updates, each on its own tab. Like the launcher, the settings close when you click elsewhere; they open again where you left them.
 
 | Keys | Action |
 | --- | --- |

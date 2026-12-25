@@ -283,6 +283,29 @@ final class BeaconUITests: XCTestCase {
     }
 
     @MainActor
+    func testSettingsCloseWithoutFocusAndKeepTheirTab() throws {
+        let app = application(favoriteIDs: ["command:settings"])
+        app.launch()
+
+        let searchField = app.textFields["launcherSearchField"]
+        XCTAssertTrue(searchField.waitForExistence(timeout: 2))
+        searchField.typeKey(.return, modifierFlags: [])
+        let clipboardTab = app.buttons["settingsTab-clipboard"]
+        XCTAssertTrue(clipboardTab.waitForExistence(timeout: 2))
+        clipboardTab.click()
+        XCTAssertTrue(clipboardTab.isSelected)
+
+        // The shortcut takes the focus from the settings by opening the launcher.
+        app.typeKey(.space, modifierFlags: .option)
+        XCTAssertTrue(clipboardTab.waitForNonExistence(timeout: 2))
+        XCTAssertTrue(searchField.waitForExistence(timeout: 2))
+
+        searchField.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(clipboardTab.waitForExistence(timeout: 2))
+        XCTAssertTrue(clipboardTab.isSelected)
+    }
+
+    @MainActor
     func testRightArrowReachesTheButtonsOfTheSelectedExtension() throws {
         let app = application(favoriteIDs: ["command:extensions"], extensionsDirectory: try fixtureExtensionsDirectory())
         app.launch()

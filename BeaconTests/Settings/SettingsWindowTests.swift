@@ -47,6 +47,42 @@ struct SettingsWindowTests {
         }
     }
 
+    @Test func settingsFloatLikeTheLauncherWithoutActivatingBeacon() throws {
+        try withSettingsWindow { window in
+            let panel = try #require(window as? FloatingPanel)
+            #expect(panel.styleMask.contains(.nonactivatingPanel))
+            #expect(panel.level == .floating)
+            #expect(!panel.hidesOnDeactivate)
+        }
+    }
+
+    @Test func losingTheFocusClosesSettingsAndKeepsTheirState() throws {
+        let controller = try makeController(named: #function)
+        let window = try #require(controller.window)
+        let model = try #require(window.contentViewController as? NSHostingController<SettingsView>).rootView.model
+        var hideCount = 0
+        controller.onHide = { hideCount += 1 }
+        model.open(.clipboard)
+        model.moveSelection(by: 1)
+
+        let didClose = closes(window) { loseFocus(window) }
+        #expect(didClose)
+        #expect(hideCount == 1)
+        #expect(model.tab == .clipboard)
+        #expect(model.selectedControl == .clipboardHistory)
+    }
+
+    @Test func losingTheFocusStopsRecording() throws {
+        try withSettingsWindow { window in
+            let recorder = try #require(findRecorder(in: window.contentView))
+            recorder.mouseDown(with: try mouse(.leftMouseDown, at: .zero, in: window))
+            #expect(recorder.isRecording)
+
+            loseFocus(window)
+            #expect(!recorder.isRecording)
+        }
+    }
+
     @Test func escapeCancelsRecordingBeforeClosingSettings() throws {
         try withSettingsWindow { window in
             let recorder = try #require(findRecorder(in: window.contentView))
@@ -124,6 +160,10 @@ struct SettingsWindowTests {
         }
         controller.window?.layoutIfNeeded()
         return controller
+    }
+
+    private func loseFocus(_ window: NSWindow) {
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
     }
 
     private func closes(_ window: NSWindow, _ action: () -> Void) -> Bool {

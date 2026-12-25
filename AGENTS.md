@@ -32,7 +32,7 @@ The code is organized in vertical slices: everything a feature needs, from its l
 - `Beacon/Features/Updates/`: checking GitHub Releases, verifying and installing updates, and relaunching
 - `Beacon/Features/Setup/`: the questions on the first launch; until they are answered, `AppDelegate` starts neither the clipboard history nor the update checks
 - `Beacon/Features/Settings/`: the settings window, its layout, and the sections that belong to no single feature
-- `Beacon/Shared/`: the palette, font, and controls, and `Workspace`, which wraps `NSWorkspace`
+- `Beacon/Shared/`: the palette, font, and controls, `FloatingPanel`, which the launcher and the settings are shown in, and `Workspace`, which wraps `NSWorkspace`
 - `BeaconTests/`: unit tests using Swift Testing, in the same folders as the features; `Support/` has shared helpers
 - `BeaconUITests/`: UI test target
 - `.github/workflows/build-and-release.yml`: CI tests, builds, the Release Please pull request, and signing and publishing the release when that pull request is merged
