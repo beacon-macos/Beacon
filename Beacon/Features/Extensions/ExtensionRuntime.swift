@@ -74,6 +74,7 @@ nonisolated enum ExtensionRuntime {
         let registerCommand: @convention(block) (String, JSValue) -> Void = { id, handler in
             handlers[id] = handler
         }
+        defer { handlers.removeAll() }
         installAPI(
             in: context, access: access, sender: sender, limits: limits, registerCommand: registerCommand
         )
