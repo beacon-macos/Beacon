@@ -295,7 +295,6 @@ final class BeaconUITests: XCTestCase {
         clipboardTab.click()
         XCTAssertTrue(clipboardTab.isSelected)
 
-        // The shortcut takes the focus from the settings by opening the launcher.
         app.typeKey(.space, modifierFlags: .option)
         XCTAssertTrue(clipboardTab.waitForNonExistence(timeout: 2))
         XCTAssertTrue(searchField.waitForExistence(timeout: 2))

@@ -270,7 +270,6 @@ extension LauncherModel {
         return results[selectedIndex]
     }
 
-    /// Moving up from the first result goes around to the settings button, unless `wraps` is `false`.
     func moveSelection(by offset: Int, wraps: Bool = true) {
         guard offset != 0 else { return }
         guard optionsMenu == nil else {

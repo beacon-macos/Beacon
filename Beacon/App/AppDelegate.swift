@@ -149,7 +149,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         dependencies.shortcuts.registrationError = hotKeyManager.register(shortcut: shortcut)
     }
 
-    /// An open panel counts as use, because the launcher and the settings do not activate Beacon.
     private func installUpdateIfIdle() {
         guard dependencies.updater.automaticallyInstallsUpdates,
               !NSApp.isActive,

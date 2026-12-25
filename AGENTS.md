@@ -92,6 +92,7 @@ For UI changes, also launch the app and manually verify the affected flow when t
 ## Before handing off
 
 - Review `git diff` and ensure only intended files changed.
+- Delete every comment that the diff adds unless it is one of the rare cases above.
 - Run `git diff --check`.
 - Run the most relevant tests, or clearly state why they could not be run.
 - Summarize the behavior changed and the verification performed.

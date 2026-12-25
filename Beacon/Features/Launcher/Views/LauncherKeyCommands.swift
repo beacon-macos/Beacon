@@ -40,7 +40,6 @@ struct LauncherKeyCommands: ViewModifier {
         if keyPress.modifiers.contains(.option), model.optionsMenu == nil, model.canReorderFavoriteForSelection {
             model.moveFavoriteForSelection(by: offset)
         } else {
-            // Holding ↑ stops at the first result.
             model.moveSelection(by: offset, wraps: keyPress.phase == .down)
         }
         return .handled

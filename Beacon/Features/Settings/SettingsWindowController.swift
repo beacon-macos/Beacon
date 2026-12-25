@@ -1,9 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// Shows the settings in a panel that closes when it loses the focus, like the launcher.
-///
-/// The panel and its content stay in memory, so the settings open again as they were left.
 @MainActor
 final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private let model: SettingsModel
@@ -65,7 +62,6 @@ private final class SettingsPanel: FloatingPanel {
         (firstResponder as? ShortcutRecorderView)?.isRecording == true
     }
 
-    /// Stops recording, so that the settings do not open again waiting for a shortcut.
     override func close() {
         if isRecordingShortcut {
             makeFirstResponder(nil)
