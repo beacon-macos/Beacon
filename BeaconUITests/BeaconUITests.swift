@@ -316,6 +316,30 @@ final class BeaconUITests: XCTestCase {
         XCTAssertTrue(permissionsButton.isSelected)
     }
 
+    @MainActor
+    func testFirstLaunchAsksBeforeOpeningTheLauncher() throws {
+        let app = application(favoriteIDs: ["command:settings"])
+        app.launchEnvironment["BEACON_UI_TEST_FIRST_LAUNCH"] = "1"
+        app.launch()
+
+        let clipboardHistory = app.descendants(matching: .any)["setupClipboardHistoryToggle"]
+        let automaticUpdates = app.descendants(matching: .any)["setupAutomaticUpdatesToggle"]
+        let searchField = app.textFields["launcherSearchField"]
+        XCTAssertTrue(clipboardHistory.waitForExistence(timeout: 2))
+        XCTAssertFalse(searchField.exists)
+        XCTAssertEqual(clipboardHistory.value as? Int, 0)
+        XCTAssertEqual(automaticUpdates.value as? Int, 0)
+
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertEqual(clipboardHistory.value as? Int, 1)
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(.return, modifierFlags: [])
+
+        XCTAssertTrue(searchField.waitForExistence(timeout: 2))
+        XCTAssertFalse(clipboardHistory.exists)
+    }
+
     private func application(favoriteIDs: [String], extensionsDirectory: URL? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["BEACON_UI_TESTING"] = "1"

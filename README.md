@@ -54,6 +54,8 @@ Beacon requires macOS 26.0 or later.
 2. Open the DMG and drag **Beacon** into the **Applications** folder.
 3. In Applications, Control-click **Beacon**, choose **Open**, and confirm the macOS security prompt.
 
+On the first launch, Beacon asks whether to keep a [clipboard history](#clipboard-history) and whether to [install updates automatically](#updates). Both are off until you turn them on, and you can change them later in Beacon Settings.
+
 The PKG provides a guided installer, while the ZIP contains the standalone application. The packages are ad-hoc signed because the project does not use a paid Apple Developer account, so the first-launch security confirmation is unavoidable. Developer ID signing and notarization can be added later without changing the release process.
 
 ## Keyboard
@@ -93,7 +95,7 @@ Type a currency conversion in any language, such as `2$ in uah`, `100 евро �
 
 ## Clipboard history
 
-Beacon remembers the last 100 texts you copy. Search for **Clipboard History** and press `Return` to open it, type to filter the items, and press `Return` to copy the selected one back to the clipboard. Press `⌘⌫` to delete the selected item, and `Esc` to go back. Add **Clipboard History** to your favorites from its `⌘K` options to open it with a single `Return`.
+When clipboard history is on, Beacon remembers the last 100 texts you copy. Search for **Clipboard History** and press `Return` to open it, type to filter the items, and press `Return` to copy the selected one back to the clipboard. Press `⌘⌫` to delete the selected item, and `Esc` to go back. Add **Clipboard History** to your favorites from its `⌘K` options to open it with a single `Return`.
 
 <p align="center">
   <picture>
@@ -221,6 +223,7 @@ Beacon/
 │   ├── Shortcuts/      # Global shortcut and its recorder
 │   ├── Appearance/     # Light and dark themes
 │   ├── Updates/        # Update checks and installation
+│   ├── Setup/          # Questions on the first launch
 │   └── Settings/       # Settings window
 └── Shared/             # Colors, fonts, controls, and system access
 ```

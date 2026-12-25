@@ -10,6 +10,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model: dependencies.launcher,
         appearance: dependencies.appearance
     )
+    private lazy var setupController = SetupWindowController(
+        model: dependencies.setup,
+        appearance: dependencies.appearance
+    )
     private lazy var settingsController = SettingsWindowController { [dependencies] onClose in
         SettingsView(dependencies: dependencies, onClose: onClose)
     }
@@ -19,11 +23,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var shortcuts: ShortcutSettings { dependencies.shortcuts }
 
     func showLauncher() {
-        launcherController.toggle()
+        if dependencies.setup.isNeeded {
+            setupController.show()
+        } else {
+            launcherController.toggle()
+        }
     }
 
     func showSettings() {
-        settingsController.show()
+        if dependencies.setup.isNeeded {
+            setupController.show()
+        } else {
+            settingsController.show()
+        }
     }
 
     // MARK: - Lifecycle
@@ -41,6 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         connectLauncher()
         connectShortcut()
+        connectSetup()
         startServices()
 
         if !Self.isRunningUnitTests, !CommandLine.arguments.contains(Updater.backgroundRelaunchArgument) {
@@ -84,10 +97,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         register(dependencies.shortcuts.shortcut)
     }
 
+    private func connectSetup() {
+        dependencies.setup.onFinish = { [weak self] in
+            guard let self else { return }
+            setupController.close()
+            startOptionalServices()
+            showLauncher()
+        }
+    }
+
     private func startServices() {
         dependencies.applications.refresh()
         dependencies.extensions.loadInstalledExtensions()
+        if !dependencies.setup.isNeeded {
+            startOptionalServices()
+        }
+    }
 
+    /// Waits for the setup, so that nothing is recorded or downloaded before the person has chosen.
+    private func startOptionalServices() {
         // The unit test host shares the installed Beacon's history file, so it must not record into it.
         if !Self.isRunningUnitTests {
             Task { await dependencies.clipboardHistory.start() }
