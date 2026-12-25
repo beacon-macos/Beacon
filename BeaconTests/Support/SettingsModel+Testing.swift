@@ -5,6 +5,7 @@ extension SettingsModel {
     convenience init(
         defaults: UserDefaults,
         extensions: ExtensionManager? = nil,
+        loginService: LoginService = LoginServiceStub(),
         onManageExtensions: @escaping () -> Void = {}
     ) throws {
         let directory = try temporaryDirectory()
@@ -18,6 +19,7 @@ extension SettingsModel {
             ),
             extensions: extensions ?? ExtensionManager(directory: directory.appending(path: "Extensions")),
             updater: Updater(defaults: defaults),
+            loginItem: LoginItem(service: loginService),
             onManageExtensions: onManageExtensions,
             onInstallUpdate: {}
         )

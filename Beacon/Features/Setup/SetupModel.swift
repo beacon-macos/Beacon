@@ -4,6 +4,7 @@ import Observation
 enum SetupControl: CaseIterable {
     case clipboardHistory
     case automaticUpdates
+    case openAtLogin
     case finish
 }
 
@@ -15,16 +16,19 @@ final class SetupModel {
     private(set) var selectedControl = SetupControl.clipboardHistory
     var keepsClipboardHistory = false
     var installsUpdatesAutomatically = false
+    var opensAtLogin = false
 
     @ObservationIgnored var onFinish: (() -> Void)?
 
     private let clipboardHistory: ClipboardHistory
     private let updater: Updater
+    private let loginItem: LoginItem
     private let defaults: UserDefaults
 
-    init(clipboardHistory: ClipboardHistory, updater: Updater, defaults: UserDefaults) {
+    init(clipboardHistory: ClipboardHistory, updater: Updater, loginItem: LoginItem, defaults: UserDefaults) {
         self.clipboardHistory = clipboardHistory
         self.updater = updater
+        self.loginItem = loginItem
         self.defaults = defaults
         // Versions without the setup leave these behind, and asking again could delete a saved history.
         let wasUsedBefore = updater.lastCheckDate != nil || clipboardHistory.hasSavedHistory
@@ -38,6 +42,7 @@ final class SetupModel {
         guard isNeeded else { return }
         clipboardHistory.isEnabled = keepsClipboardHistory
         updater.automaticallyInstallsUpdates = installsUpdatesAutomatically
+        loginItem.setEnabled(opensAtLogin)
         defaults.set(true, forKey: Self.isFinishedKey)
         isNeeded = false
         onFinish?()
@@ -54,6 +59,7 @@ final class SetupModel {
         switch selectedControl {
         case .clipboardHistory: keepsClipboardHistory.toggle()
         case .automaticUpdates: installsUpdatesAutomatically.toggle()
+        case .openAtLogin: opensAtLogin.toggle()
         case .finish: finish()
         }
     }

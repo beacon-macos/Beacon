@@ -52,6 +52,7 @@ struct SettingsFooter: View {
         case .clipboardHistory: model.clipboardHistory.isEnabled ? "turn off" : "turn on"
         case .clearClipboardHistory: "clear"
         case .automaticUpdates: model.updater.automaticallyInstallsUpdates ? "turn off" : "turn on"
+        case .openAtLogin: model.loginItem.isEnabled ? "turn off" : "turn on"
         case .update:
             if model.updater.release == nil { "check" } else if model.updater.canInstallUpdate { "update" } else { "download" }
         }

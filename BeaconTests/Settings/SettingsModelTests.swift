@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import ServiceManagement
 import Testing
 @testable import Beacon
 
@@ -50,10 +51,12 @@ struct SettingsModelTests {
         press(.down, in: model)
         #expect(model.selectedControl == .shortcut)
         press(.down, in: model)
-        #expect(model.selectedControl == .shortcut)
+        #expect(model.selectedControl == .openAtLogin)
+        press(.down, in: model)
+        #expect(model.selectedControl == .openAtLogin)
 
         model.shortcuts.shortcut = .doubleTap(.command)
-        press(.down, in: model)
+        press(.up, in: model)
         #expect(model.selectedControl == .resetShortcut)
 
         press(.up, in: model)
@@ -102,6 +105,24 @@ struct SettingsModelTests {
         press(.return, in: model)
         #expect(model.shortcuts.shortcut == .default)
         #expect(model.selectedControl == .shortcut)
+    }
+
+    @Test func returnChangesWhetherBeaconOpensAtLogin() throws {
+        let service = LoginServiceStub()
+        let model = try SettingsModel(defaults: isolatedDefaults(named: #function), loginService: service)
+        model.select(.openAtLogin)
+        press(.return, in: model)
+        #expect(service.status == .enabled)
+        press(.return, in: model)
+        #expect(service.status == .notRegistered)
+    }
+
+    @Test func openingATabShowsWhatWasChangedInSystemSettings() throws {
+        let service = LoginServiceStub()
+        let model = try SettingsModel(defaults: isolatedDefaults(named: #function), loginService: service)
+        service.status = .enabled
+        model.open(.general)
+        #expect(model.loginItem.isEnabled)
     }
 
     @Test func returnOpensTheExtensions() throws {

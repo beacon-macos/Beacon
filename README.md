@@ -34,7 +34,7 @@ Open Beacon from anywhere with a global keyboard shortcut, search installed apps
 
 | Feature | What it does |
 | --- | --- |
-| 🔎 **Search** | Fuzzy matching across system and user Applications folders that ignores case and diacritics, with web search as a fallback |
+| 🔎 **Search** | Fuzzy matching across system and user applications, including Finder and the utilities of macOS, that ignores case and diacritics, with web search as a fallback |
 | 🧮 **[Calculator](#calculator-and-currencies)** | Arithmetic and currency conversion, such as `2+2` or `2$ in uah`, in any language |
 | 📋&nbsp;**[Clipboard&nbsp;history](#clipboard-history)** | The last 100 texts you copied, kept on your Mac |
 | 💻 **[Quick&nbsp;terminal](#quick-terminal)** | Type `>` to use your shell with its completion and aliases, or programs such as vim, right in the launcher |
@@ -54,7 +54,7 @@ Beacon requires macOS 26.0 or later.
 2. Open the DMG and drag **Beacon** into the **Applications** folder.
 3. In Applications, Control-click **Beacon**, choose **Open**, and confirm the macOS security prompt.
 
-On the first launch, Beacon asks whether to keep a [clipboard history](#clipboard-history) and whether to [install updates automatically](#updates). Both are off until you turn them on, and you can change them later in Beacon Settings.
+On the first launch, Beacon asks whether to keep a [clipboard history](#clipboard-history), whether to [install updates automatically](#updates), and whether to open at login. All of them are off until you turn them on, and you can change them later in Beacon Settings. When it opens at login, Beacon waits in the menu bar without showing the launcher.
 
 The PKG provides a guided installer, while the ZIP contains the standalone application. The packages are ad-hoc signed because the project does not use a paid Apple Developer account, so the first-launch security confirmation is unavoidable. Developer ID signing and notarization can be added later without changing the release process.
 
@@ -147,7 +147,7 @@ Beacon comes in light and dark, and can follow the system.
 | --- | --- |
 | <img src="docs/images/launcher-light.png" alt="Beacon launcher in the light appearance"> | <img src="docs/images/launcher-dark.png" alt="Beacon launcher in the dark appearance"> |
 
-Open **Beacon Settings** from the launcher or the menu-bar item to choose the appearance, record a different global shortcut, and manage extensions with their settings, clipboard history, and updates, each on its own tab. Like the launcher, the settings close when you click elsewhere.
+Open **Beacon Settings** from the launcher or the menu-bar item to choose the appearance, record a different global shortcut, open Beacon at login, and manage extensions with their settings, clipboard history, and updates, each on its own tab. Like the launcher, the settings close when you click elsewhere.
 
 | Keys | Action |
 | --- | --- |
@@ -230,6 +230,7 @@ Beacon/
 │   ├── Shortcuts/      # Global shortcut and its recorder
 │   ├── Appearance/     # Light and dark themes
 │   ├── Updates/        # Update checks and installation
+│   ├── LoginItem/      # Opening Beacon at login
 │   ├── Setup/          # Questions on the first launch
 │   └── Settings/       # Settings window
 └── Shared/             # Colors, fonts, controls, and system access

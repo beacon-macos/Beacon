@@ -15,6 +15,7 @@ enum SettingsControl: Hashable {
     case theme
     case shortcut
     case resetShortcut
+    case openAtLogin
     case manageExtensions
     case extensionSettings(id: String)
     case liveCommandTrigger
@@ -35,6 +36,7 @@ final class SettingsModel {
     let clipboardHistory: ClipboardHistory
     let extensions: ExtensionManager
     let updater: Updater
+    let loginItem: LoginItem
 
     private(set) var tab = SettingsTab.general
     private(set) var selectedControl: SettingsControl?
@@ -53,6 +55,7 @@ final class SettingsModel {
         clipboardHistory: ClipboardHistory,
         extensions: ExtensionManager,
         updater: Updater,
+        loginItem: LoginItem,
         onManageExtensions: @escaping () -> Void,
         onInstallUpdate: @escaping () -> Void
     ) {
@@ -61,6 +64,7 @@ final class SettingsModel {
         self.clipboardHistory = clipboardHistory
         self.extensions = extensions
         self.updater = updater
+        self.loginItem = loginItem
         self.onManageExtensions = onManageExtensions
         self.onInstallUpdate = onInstallUpdate
     }
@@ -73,7 +77,7 @@ final class SettingsModel {
 
     var controls: [SettingsControl] {
         switch tab {
-        case .general: [.theme, .shortcut, .resetShortcut]
+        case .general: [.theme, .shortcut, .resetShortcut, .openAtLogin]
         case .extensions where openExtension != nil: openExtension.map(controls) ?? []
         case .extensions: [.manageExtensions] + extensionsWithSettings.map { .extensionSettings(id: $0.id) }
         case .clipboard: [.clipboardHistory, .clearClipboardHistory]
@@ -108,6 +112,7 @@ final class SettingsModel {
         openExtensionID = nil
         typedValues = [:]
         settingErrors = [:]
+        loginItem.refresh()
     }
 
     func openSettings(ofExtension id: String) {
@@ -155,8 +160,8 @@ final class SettingsModel {
         case .saveExtensionSetting(let id): !typedValue(of: id).isEmpty
         case .removeExtensionSetting(let id): savedValue(of: id) != nil
         case .update: !updater.isBusy
-        case .theme, .shortcut, .manageExtensions, .extensionSettings, .liveCommandTrigger, .extensionSetting,
-             .clipboardHistory, .automaticUpdates: true
+        case .theme, .shortcut, .openAtLogin, .manageExtensions, .extensionSettings, .liveCommandTrigger,
+             .extensionSetting, .clipboardHistory, .automaticUpdates: true
         }
     }
 
@@ -178,6 +183,7 @@ final class SettingsModel {
             select(themes[(index + 1) % themes.count])
         case .shortcut: isRecordingShortcut = true
         case .resetShortcut: shortcuts.shortcut = .default
+        case .openAtLogin: loginItem.setEnabled(!loginItem.isEnabled)
         case .manageExtensions: onManageExtensions()
         case .extensionSettings(let id): openSettings(ofExtension: id)
         case .liveCommandTrigger:

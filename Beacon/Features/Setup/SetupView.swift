@@ -79,8 +79,22 @@ struct SetupView: View {
 
             BeaconRule(scheme: scheme)
 
+            SettingsRow(
+                title: "Open at login?",
+                detail: "Beacon starts in the menu bar when you log in to your Mac, so its shortcut always works.",
+                scheme: scheme
+            ) {
+                Toggle("Open at login", isOn: $model.opensAtLogin)
+                    .labelsHidden()
+                    .toggleStyle(BeaconToggleStyle(scheme: scheme))
+                    .accessibilityIdentifier("setupOpenAtLoginToggle")
+                    .modifier(SelectionOutline(isSelected: model.selectedControl == .openAtLogin, scheme: scheme))
+            }
+
+            BeaconRule(scheme: scheme)
+
             HStack {
-                Text("You can change both later in Beacon Settings.")
+                Text("You can change these later in Beacon Settings.")
                     .font(.beacon(11))
                     .foregroundStyle(Color.beaconMuted(scheme))
                 Spacer()
@@ -109,6 +123,7 @@ struct SetupView: View {
         switch model.selectedControl {
         case .clipboardHistory: model.keepsClipboardHistory ? "turn off" : "turn on"
         case .automaticUpdates: model.installsUpdatesAutomatically ? "turn off" : "turn on"
+        case .openAtLogin: model.opensAtLogin ? "turn off" : "turn on"
         case .finish: "start"
         }
     }

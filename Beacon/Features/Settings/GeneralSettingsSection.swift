@@ -56,6 +56,24 @@ struct GeneralSettingsSection: View {
                 BeaconErrorMessage(message: error, scheme: scheme)
                     .padding(.bottom, 14)
             }
+
+            BeaconRule(scheme: scheme)
+
+            SettingsRow(
+                title: "Open at login",
+                detail: model.loginItem.errorMessage
+                    ?? "Start Beacon in the menu bar when you log in to your Mac, so its shortcut always works.",
+                scheme: scheme
+            ) {
+                Toggle(
+                    "Open at login",
+                    isOn: Binding { model.loginItem.isEnabled } set: { model.loginItem.setEnabled($0) }
+                )
+                    .labelsHidden()
+                    .toggleStyle(BeaconToggleStyle(scheme: scheme))
+                    .accessibilityIdentifier("openAtLoginToggle")
+                    .settingsControl(.openAtLogin, in: model)
+            }
         }
     }
 }

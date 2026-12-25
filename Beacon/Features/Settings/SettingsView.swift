@@ -30,7 +30,7 @@ struct SettingsView: View {
             }
             .id(model.openExtension?.id ?? model.tab.rawValue)
             // The same height for every tab keeps the window still while switching.
-            .frame(height: 240)
+            .frame(height: 280)
             BeaconRule(scheme: scheme)
             SettingsFooter(model: model)
         }
