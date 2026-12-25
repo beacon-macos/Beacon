@@ -3,6 +3,12 @@ import Foundation
 import Security
 
 extension Updater {
+    nonisolated struct VerifiedUpdate {
+        let applicationURL: URL
+        /// Identifies the code that was verified.
+        let codeHash: Data
+    }
+
     /// Verifies the archive in memory, then extracts it into a temporary folder on the application's volume so the
     /// result can be swapped into place.
     nonisolated static func unpack(
@@ -13,7 +19,7 @@ extension Updater {
         version: String,
         bundleIdentifier: String?,
         replacing applicationURL: URL
-    ) throws -> URL {
+    ) throws -> VerifiedUpdate {
         let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         guard digest == archive.sha256 else { throw UpdateError.damagedArchive }
         try verify(data, signature: signature, publicKeys: publicKeys)
@@ -53,7 +59,12 @@ extension Updater {
                   SecStaticCodeCheckValidity(staticCode, flags, nil) == errSecSuccess else {
                 throw UpdateError.invalidSignature
             }
-            return newApplicationURL
+            var information: CFDictionary?
+            guard SecCodeCopySigningInformation(staticCode, [], &information) == errSecSuccess,
+                  let codeHash = (information as? [CFString: Any])?[kSecCodeInfoUnique] as? Data else {
+                throw UpdateError.invalidSignature
+            }
+            return VerifiedUpdate(applicationURL: newApplicationURL, codeHash: codeHash)
         } catch {
             try? fileManager.removeItem(at: directory)
             throw error

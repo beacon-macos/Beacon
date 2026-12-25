@@ -36,8 +36,7 @@ final class Updater {
 
     var onChange: (() -> Void)?
     var onUpdatePrepared: (() -> Void)?
-    /// Runs before the new version replaces this one, with the address of the verified new version.
-    var onWillInstallUpdate: ((URL) -> Void)?
+    var onDidInstallUpdate: ((VerifiedUpdate) -> Void)?
 
     let currentVersion: String
     private let applicationURL: URL
@@ -48,7 +47,7 @@ final class Updater {
     private let session: URLSession
     private let defaults: UserDefaults
     private var preparation: Task<Void, Never>?
-    private var preparedApplicationURL: URL?
+    private var preparedUpdate: VerifiedUpdate?
 
     init(
         defaults: UserDefaults = .standard,
@@ -149,7 +148,7 @@ final class Updater {
                 let applicationURL = applicationURL
                 let bundleIdentifier = bundleIdentifier
                 let signingPublicKeys = signingPublicKeys
-                preparedApplicationURL = try await Task.detached(priority: .utility) {
+                preparedUpdate = try await Task.detached(priority: .utility) {
                     try Self.unpack(
                         data,
                         archive: archive,
@@ -192,12 +191,13 @@ final class Updater {
 
     /// The running process keeps its code mapped, so it can be replaced right before relaunching.
     func installPreparedUpdate() throws {
-        guard phase == .ready, let preparedApplicationURL else { return }
-        onWillInstallUpdate?(preparedApplicationURL)
+        guard phase == .ready, let preparedUpdate else { return }
+        let preparedApplicationURL = preparedUpdate.applicationURL
         _ = try FileManager.default.replaceItemAt(applicationURL, withItemAt: preparedApplicationURL)
         try? FileManager.default.removeItem(at: preparedApplicationURL.deletingLastPathComponent())
-        self.preparedApplicationURL = nil
+        self.preparedUpdate = nil
         phase = .installed
+        onDidInstallUpdate?(VerifiedUpdate(applicationURL: applicationURL, codeHash: preparedUpdate.codeHash))
         onChange?()
     }
 

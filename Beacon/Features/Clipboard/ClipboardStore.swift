@@ -30,8 +30,9 @@ actor ClipboardStore {
         [directory, unencryptedURL].contains { FileManager.default.fileExists(atPath: $0.path) }
     }
 
-    nonisolated func share(withApplicationAt applicationURL: URL) {
-        try? key.share(withApplicationAt: applicationURL)
+    /// Lets the version of Beacon that replaced this one read the history.
+    nonisolated func handOver(to update: Updater.VerifiedUpdate) {
+        try? key.handOver { try ClipboardKeyHandover.send($0, to: update) }
     }
 
     /// Throws when the keychain is locked. The history stays as it is then.

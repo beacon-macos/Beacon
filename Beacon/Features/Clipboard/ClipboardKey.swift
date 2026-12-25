@@ -32,7 +32,15 @@ nonisolated final class ClipboardKey: Sendable {
     func make() throws -> SymmetricKey {
         try saved.withLock { saved in
             let key = SymmetricKey(size: .bits256)
-            saved = try add(key, sharedWith: nil)
+            let id = UUID().uuidString
+            try keychain.add(key.withUnsafeBytes { Data($0) }, withID: id)
+            do {
+                try Data(id.utf8).write(to: idURL, options: .atomic)
+            } catch {
+                keychain.remove(id: id)
+                throw error
+            }
+            saved = Saved(id: id, key: key)
             return key
         }
     }
@@ -46,25 +54,14 @@ nonisolated final class ClipboardKey: Sendable {
         }
     }
 
-    /// Lets an update of Beacon read the history. Has to run while this version is still installed, because the
-    /// keychain compares the running application with its files.
-    func share(withApplicationAt applicationURL: URL) throws {
+    /// Replaces the key in the keychain with the one that `add` adds there. `add` returns its name.
+    func handOver(_ add: (Data) throws -> String) throws {
         try saved.withLock { saved in
             guard let previous = saved else { return }
-            saved = try add(previous.key, sharedWith: applicationURL)
+            let id = try add(previous.key.withUnsafeBytes { Data($0) })
+            try Data(id.utf8).write(to: idURL, options: .atomic)
+            saved = Saved(id: id, key: previous.key)
             keychain.remove(id: previous.id)
         }
-    }
-
-    private func add(_ key: SymmetricKey, sharedWith applicationURL: URL?) throws -> Saved {
-        let id = UUID().uuidString
-        try keychain.add(key.withUnsafeBytes { Data($0) }, withID: id, sharedWith: applicationURL)
-        do {
-            try Data(id.utf8).write(to: idURL, options: .atomic)
-        } catch {
-            keychain.remove(id: id)
-            throw error
-        }
-        return Saved(id: id, key: key)
     }
 }

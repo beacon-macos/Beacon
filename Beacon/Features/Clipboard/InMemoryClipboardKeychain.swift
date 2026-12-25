@@ -8,7 +8,6 @@ nonisolated final class InMemoryClipboardKeychain: ClipboardKeychain {
 
     struct State {
         var keys: [String: Data] = [:]
-        var sharedApplications: [URL] = []
         var isLocked = false
     }
 
@@ -21,13 +20,10 @@ nonisolated final class InMemoryClipboardKeychain: ClipboardKeychain {
         }
     }
 
-    func add(_ key: Data, withID id: String, sharedWith applicationURL: URL?) throws {
+    func add(_ key: Data, withID id: String) throws {
         try state.withLock { state in
             if state.isLocked { throw Locked() }
             state.keys[id] = key
-            if let applicationURL {
-                state.sharedApplications.append(applicationURL)
-            }
         }
     }
 

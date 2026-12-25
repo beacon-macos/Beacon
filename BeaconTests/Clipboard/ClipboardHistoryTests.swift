@@ -331,21 +331,34 @@ struct ClipboardHistoryTests {
         #expect(restored.entries.last?.text == "one")
     }
 
-    @Test func updateGetsAKeyThatReadsTheSameHistory() async throws {
+    @Test func keyIsReplacedOnlyWhenTheUpdateAddedIt() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let keychain = InMemoryClipboardKeychain()
-        let store = ClipboardStore(directory: directory, keychain: keychain)
-        let update = URL(filePath: "/tmp/Beacon.app")
-        store.share(withApplicationAt: update)
-        #expect(keychain.state.withLock { $0.sharedApplications.isEmpty })
+        let idURL = directory.appending(path: "Key")
+        let key = ClipboardKey(idURL: idURL, keychain: keychain)
+        try key.handOver { _ in
+            Issue.record("There is no key yet")
+            return ""
+        }
 
-        let entry = ClipboardHistory.Entry(id: UUID(), content: .text("one"), date: .now, source: nil)
-        try await store.save([entry])
-        store.share(withApplicationAt: update)
-        #expect(keychain.state.withLock { $0.sharedApplications } == [update])
-        #expect(keychain.state.withLock { $0.keys.count } == 1)
-        #expect(try await ClipboardStore(directory: directory, keychain: keychain).load().map(\.text) == ["one"])
+        let saved = try key.make()
+        #expect(throws: CancellationError.self) { try key.handOver { _ in throw CancellationError() } }
+        #expect(try ClipboardKey(idURL: idURL, keychain: keychain).load() == saved)
+
+        try key.handOver { data in
+            try keychain.add(data, withID: "update")
+            return "update"
+        }
+        #expect(keychain.state.withLock { Array($0.keys.keys) } == ["update"])
+        #expect(try ClipboardKey(idURL: idURL, keychain: keychain).load() == saved)
+    }
+
+    @Test func keyIsNotSentToAnApplicationOtherThanTheVerifiedOne() throws {
+        let update = Updater.VerifiedUpdate(applicationURL: Bundle.main.bundleURL, codeHash: Data(count: 20))
+        #expect(throws: ClipboardKeyHandover.Failure.unexpectedApplication) {
+            try ClipboardKeyHandover.send(Data(count: 32), to: update)
+        }
     }
 
     @Test func copiedImageIsRecordedOnceAndCopiedBack() async throws {

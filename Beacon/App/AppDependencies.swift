@@ -14,7 +14,7 @@ struct AppDependencies {
     let setup: SetupModel
     let launcher: LauncherModel
 
-    private nonisolated static var clipboardKeychainService: String {
+    nonisolated static var clipboardKeychainService: String {
 #if DEBUG
         "com.dhkey.Beacon.ClipboardHistory.Debug"
 #else
@@ -38,7 +38,7 @@ struct AppDependencies {
         terminal = TerminalSession()
         extensions = ExtensionManager(directory: extensionsDirectory)
         updater = Updater(defaults: defaults)
-        updater.onWillInstallUpdate = clipboardStore.share(withApplicationAt:)
+        updater.onDidInstallUpdate = clipboardStore.handOver(to:)
         loginItem = LoginItem(service: loginService)
         setup = SetupModel(
             clipboardHistory: clipboardHistory,

@@ -4,12 +4,11 @@ import Security
 nonisolated protocol ClipboardKeychain: Sendable {
     /// Returns `nil` when there is no such key, or when it belongs to a Beacon with another signature.
     func key(withID id: String) throws -> Data?
-    func add(_ key: Data, withID id: String, sharedWith applicationURL: URL?) throws
+    func add(_ key: Data, withID id: String) throws
     func remove(id: String)
 }
 
-/// macOS gives a key only to the application that added it and to those it was shared with. Beacon has no developer
-/// certificate, so every version counts as another application, and only the deprecated functions can share a key.
+/// macOS gives a key only to the application that added it. Every version of Beacon counts as another application.
 nonisolated struct SystemClipboardKeychain: ClipboardKeychain {
     struct Failure: Error {
         let status: OSStatus
@@ -30,14 +29,11 @@ nonisolated struct SystemClipboardKeychain: ClipboardKeychain {
         }
     }
 
-    func add(_ key: Data, withID id: String, sharedWith applicationURL: URL?) throws {
+    func add(_ key: Data, withID id: String) throws {
         try requireUnlockedKeychain()
         var item = query(forID: id)
         item[kSecValueData] = key
         item[kSecAttrLabel] = "Beacon Clipboard History"
-        if let applicationURL {
-            item[kSecAttrAccess] = try access(sharedWith: applicationURL)
-        }
         try check(SecItemAdd(item as CFDictionary, nil))
     }
 
@@ -48,18 +44,6 @@ nonisolated struct SystemClipboardKeychain: ClipboardKeychain {
 
     private func query(forID id: String) -> [CFString: Any] {
         [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: id]
-    }
-
-    private func access(sharedWith applicationURL: URL) throws -> SecAccess {
-        var beacon: SecTrustedApplication?
-        var other: SecTrustedApplication?
-        var access: SecAccess?
-        try check(SecTrustedApplicationCreateFromPath(nil, &beacon))
-        try check(SecTrustedApplicationCreateFromPath(applicationURL.path, &other))
-        let applications = [beacon, other].compactMap(\.self) as CFArray
-        try check(SecAccessCreate("Beacon Clipboard History" as CFString, applications, &access))
-        guard let access else { throw Failure(status: errSecInternalError) }
-        return access
     }
 
     /// A locked keychain fails with the same error as a key of another application, which would delete the history.

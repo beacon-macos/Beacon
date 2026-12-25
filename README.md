@@ -106,7 +106,7 @@ When clipboard history is on, Beacon remembers the last 100 texts and images you
 
 Beacon skips passwords and other items that apps such as password managers mark as private, and does not record copied files. It keeps images of up to 25 MB, and up to 200 MB of them in total.
 
-The history stays on your Mac, encrypted with a key in your macOS keychain, and is left out of Time Machine backups. macOS gives the key only to Beacon, so other programs cannot read the saved history, and extensions have no access to it at all. An update that Beacon installs itself keeps the history. After you install another version by hand, the history starts anew, because macOS treats it as a different application. While something is on the clipboard itself, other programs can read it, as with anything you copy. Turn it off, or clear it, under **Clipboard** in Beacon Settings; turning it off deletes the saved history.
+The history stays on your Mac, encrypted with a key in your macOS keychain, and is left out of Time Machine backups. macOS gives the key only to Beacon, so other programs cannot read the saved history, and extensions have no access to it at all. An update that Beacon installs itself keeps the history: the old version passes the key to the new one. After you install another version by hand, the history starts anew, because macOS treats it as a different application. While something is on the clipboard itself, other programs can read it, as with anything you copy. Turn it off, or clear it, under **Clipboard** in Beacon Settings; turning it off deletes the saved history.
 
 ## Quick terminal
 
