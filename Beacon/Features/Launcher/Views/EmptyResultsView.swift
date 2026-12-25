@@ -61,6 +61,7 @@ struct EmptyResultsView: View {
     private var symbolName: String {
         if isLoading { return "arrow.trianglehead.2.clockwise.rotate.90" }
         if model.commandSession?.errorMessage != nil { return "exclamationmark.triangle" }
+        if model.commandSession?.isWaitingForReturn == true { return "return" }
         if !model.query.isEmpty { return "text.magnifyingglass" }
         return switch model.page {
         case .home: "star"
@@ -79,9 +80,11 @@ struct EmptyResultsView: View {
         case .extensionCommand(let session):
             if session.isLoading {
                 "Loading \(session.extensionName)"
+            } else if session.isWaitingForReturn {
+                "Press Return when the text is ready"
             } else {
                 session.errorMessage ?? noResults(
-                    orWhenQueryIsEmpty: session.isLive ? "Results appear here as you type" : "Nothing to show"
+                    orWhenQueryIsEmpty: emptyCommandTitle(isLive: session.isLive)
                 )
             }
         case .extensions:
@@ -96,6 +99,11 @@ struct EmptyResultsView: View {
         case .newSavedCommand:
             "Type a command to run it from the launcher later"
         }
+    }
+
+    private func emptyCommandTitle(isLive: Bool) -> String {
+        guard isLive else { return "Nothing to show" }
+        return model.runsCommandOnReturn ? "Type a text, then press Return" : "Results appear here as you type"
     }
 
     private var emptyCatalogTitle: String {

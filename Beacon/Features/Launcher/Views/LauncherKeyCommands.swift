@@ -68,7 +68,8 @@ struct LauncherKeyCommands: ViewModifier {
         return editor.selectedRange() == NSRange(location: editor.string.utf16.count, length: 0)
     }
 
-    /// While a query is typed, the search field handles Return itself when it submits.
+    /// While a query is typed, the search field handles Return itself when it submits, which selects its text. That would
+    /// get in the way of editing a longer text.
     private func run(_ keyPress: KeyPress) -> KeyPress.Result {
         // Holding Return must not confirm what the first press only asked about.
         guard keyPress.phase == .down else { return .handled }
@@ -81,7 +82,7 @@ struct LauncherKeyCommands: ViewModifier {
             }
         }
         guard model.optionsMenu != nil || model.isSettingsButtonSelected || model.selectedExtensionButton != nil
-                || model.isQueryBlank else {
+                || model.isQueryBlank || model.isEditingLongText else {
             return .ignored
         }
         model.runSelected()

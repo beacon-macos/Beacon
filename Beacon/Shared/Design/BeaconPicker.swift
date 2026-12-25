@@ -1,18 +1,21 @@
 import SwiftUI
 
-struct ThemePicker: View {
-    @Binding var theme: AppTheme
+struct BeaconPicker<Option: Identifiable & Hashable>: View {
+    let title: String
+    let options: [Option]
+    @Binding var selection: Option
     let scheme: ColorScheme
+    let name: (Option) -> String
 
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(AppTheme.allCases) { option in
+            ForEach(options) { option in
                 Button {
-                    theme = option
+                    selection = option
                 } label: {
                     BeaconSegment(
-                        title: option.displayName.lowercased(),
-                        isSelected: option == theme,
+                        title: name(option).lowercased(),
+                        isSelected: option == selection,
                         scheme: scheme
                     )
                 }
@@ -22,9 +25,9 @@ struct ThemePicker: View {
         .overlay(Rectangle().strokeBorder(Color.beaconBorder(scheme)).allowsHitTesting(false))
         .fixedSize()
         .accessibilityRepresentation {
-            Picker("Theme", selection: $theme) {
-                ForEach(AppTheme.allCases) { option in
-                    Text(option.displayName).tag(option)
+            Picker(title, selection: $selection) {
+                ForEach(options) { option in
+                    Text(name(option)).tag(option)
                 }
             }
             .pickerStyle(.segmented)

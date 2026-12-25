@@ -14,15 +14,20 @@ struct SettingsView: View {
             BeaconRule(scheme: scheme)
             SettingsTabBar(model: model)
             BeaconRule(scheme: scheme)
-            ScrollView {
-                section
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 10)
-                    .accessibilityElement(children: .contain)
-                    .accessibilityIdentifier("settingsView")
+            ScrollViewReader { proxy in
+                ScrollView {
+                    section
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                        .padding(.horizontal, 24)
+                        .accessibilityElement(children: .contain)
+                        .accessibilityIdentifier("settingsView")
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .safeAreaPadding(.vertical, 10)
+                .onChange(of: model.selectedControl) { _, control in
+                    if let control { proxy.scrollTo(control) }
+                }
             }
-            .scrollBounceBehavior(.basedOnSize)
             .id(model.openExtension?.id ?? model.tab.rawValue)
             // The same height for every tab keeps the window still while switching.
             .frame(height: 240)

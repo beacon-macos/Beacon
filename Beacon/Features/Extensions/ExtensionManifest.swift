@@ -14,6 +14,8 @@ nonisolated struct ExtensionManifest: Codable, Hashable, Sendable {
         var placeholder: String?
         /// Whether the command runs again for the text typed so far, instead of Beacon filtering its items.
         var live: Bool?
+        /// The seconds without typing after which a live command runs.
+        var liveDelay: Double?
     }
 
     /// Something the person enters on the extension's page in Beacon Settings.
@@ -21,12 +23,16 @@ nonisolated struct ExtensionManifest: Codable, Hashable, Sendable {
         enum Kind: String, Codable, Sendable {
             /// An https address that the extension may send data to.
             case url
+            /// Text such as a password that Beacon sends in a header of every request.
+            case secret
         }
 
         let id: String
         let title: String
         var description: String?
         let type: Kind
+        /// The name of the header that has the secret.
+        var header: String?
     }
 
     let id: String
@@ -56,16 +62,27 @@ nonisolated struct ExtensionManifest: Codable, Hashable, Sendable {
         for command in commands where !Self.isValidIdentifier(command.id) {
             throw ExtensionError.invalidManifest("“\(command.id)” is not a valid command identifier.")
         }
+        for case let (command, delay?) in commands.map({ ($0, $0.liveDelay) })
+        where command.live != true || !(0.3...5).contains(delay) {
+            throw ExtensionError.invalidManifest("The delay of “\(command.id)” is not valid.")
+        }
         let settings = settings ?? []
         guard settings.count <= 10,
               settings.allSatisfy({ Self.isValidIdentifier($0.id) }),
-              Set(settings.map(\.id)).count == settings.count else {
+              Set(settings.map(\.id)).count == settings.count,
+              settings.allSatisfy({ ($0.type == .secret) == ($0.header.map(Self.isValidHeader) ?? false) }) else {
             throw ExtensionError.invalidManifest("The settings are not valid.")
         }
-        guard settings.isEmpty != (permissions?.send ?? false) else {
-            throw ExtensionError.invalidManifest("Settings and the permission to send data need each other.")
+        guard settings.contains(where: { $0.type == .url }) == !settings.isEmpty, settings.isEmpty != (permissions?.send ?? false) else {
+            throw ExtensionError.invalidManifest("Settings need an address and the permission to send data, and the permission needs settings.")
         }
         try permissions?.validate()
+    }
+
+    private static func isValidHeader(_ name: String) -> Bool {
+        let reserved = ["connection", "content-length", "content-type", "host", "transfer-encoding"]
+        return (1...50).contains(name.count) && !reserved.contains(name.lowercased())
+            && name.unicodeScalars.allSatisfy { $0.isASCII && ($0.properties.isAlphabetic || $0 == "-" || ("0"..."9").contains($0)) }
     }
 
     static func isValidIdentifier(_ value: String) -> Bool {
@@ -101,5 +118,7 @@ nonisolated struct InstalledExtension: Hashable, Identifiable, Sendable {
 
     var id: String { manifest.id }
     var settings: [ExtensionManifest.Setting] { manifest.settings ?? [] }
+    var hasLiveCommands: Bool { manifest.commands.contains { $0.live == true } }
+    var hasSettingsPage: Bool { !settings.isEmpty || hasLiveCommands }
     var scriptURL: URL { directory.appending(path: manifest.main) }
 }

@@ -5,7 +5,6 @@ import Observation
 @Observable
 final class LauncherModel {
     private static let maximumMatchCount = 30
-    private static let liveCommandDelay = Duration.milliseconds(600)
 
     var query = "" {
         didSet {
@@ -125,15 +124,22 @@ extension LauncherModel {
         commandSession?.isLive ?? false
     }
 
-    /// Starts on the home page, but returns to the terminal as it was, because a program may still run in it.
+    /// Starts on the home page, but returns to the terminal as it was, because a program may still run in it, and to a
+    /// live command, so that a text is not lost when the launcher loses the focus.
     func prepareForPresentation() {
-        if isShowingTerminal {
+        if isShowingTerminal || hasUnfinishedText {
             closeOptions()
             errorMessage = nil
         } else {
             show(.home)
         }
         applications.refresh()
+    }
+
+    private var hasUnfinishedText: Bool {
+        guard let session = commandSession, session.isLive, !session.isFinished else { return false }
+        // The extension may have been updated or uninstalled in the meantime.
+        return extensions.installedExtension(withID: session.installedExtension.id) == session.installedExtension
     }
 
     func openClipboardHistory() {
@@ -399,7 +405,7 @@ extension LauncherModel {
 
     private func settingsOptions(forExtension id: String) -> [ResultOption] {
         guard let installedExtension = extensions.installedExtension(withID: id),
-              !installedExtension.settings.isEmpty else { return [] }
+              installedExtension.hasSettingsPage else { return [] }
         return [ExtensionResults.settingsOption(forExtension: id)]
     }
 
@@ -469,6 +475,8 @@ extension LauncherModel {
             openSettings()
         } else if let selectedExtensionButton, let listing = selectedExtensionListing {
             press(selectedExtensionButton, of: listing)
+        } else if commandSession?.isWaitingForReturn == true {
+            runWaitingCommand()
         } else if let selectedResult {
             run(selectedResult)
         }
@@ -527,6 +535,10 @@ extension LauncherModel {
     }
 
     private func perform(_ action: ExtensionAction) {
+        if var session = commandSession {
+            session.isFinished = true
+            page = .extensionCommand(session)
+        }
         dismiss()
         switch action {
         case .open(let target, let application):
@@ -700,25 +712,41 @@ extension LauncherModel {
         commandSession.map { $0.isLive && $0.isLoading } ?? false
     }
 
-    /// Runs a live command for the typed text once the person pauses.
+    /// Whether the open live command runs for the typed text only when the person presses Return.
+    var runsCommandOnReturn: Bool {
+        guard let session = commandSession, session.isLive else { return false }
+        return extensions.settings.trigger(ofExtension: session.installedExtension.id) == .returnKey
+    }
+
+    /// Runs a live command for the typed text once the person pauses, or lets it wait for Return.
     private func refreshLiveCommand() {
         liveCommandTask?.cancel()
         guard var session = commandSession, session.isLive else { return }
 
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        session.isLoading = !text.isEmpty
+        session.isWaitingForReturn = runsCommandOnReturn && !text.isEmpty
+        session.isLoading = !session.isWaitingForReturn && !text.isEmpty
         session.errorMessage = nil
-        if text.isEmpty {
+        if !session.isLoading {
             session.items = []
         }
         page = .extensionCommand(session)
 
-        guard !text.isEmpty else { return }
+        guard session.isLoading else { return }
         liveCommandTask = Task {
-            try? await Task.sleep(for: Self.liveCommandDelay)
+            try? await Task.sleep(for: session.liveDelay)
             guard !Task.isCancelled else { return }
             await run(session, query: text)
         }
+    }
+
+    private func runWaitingCommand() {
+        guard var session = commandSession else { return }
+        session.isWaitingForReturn = false
+        session.isLoading = true
+        page = .extensionCommand(session)
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        liveCommandTask = Task { await run(session, query: text) }
     }
 
     private func run(_ session: ExtensionCommandSession, query: String? = nil) async {
@@ -726,7 +754,10 @@ extension LauncherModel {
             session.commandID,
             in: session.installedExtension,
             query: query,
-            sender: .posting(to: extensions.settings.addresses(ofExtension: session.installedExtension.id))
+            sender: .posting(
+                with: session.installedExtension.settings,
+                values: extensions.settings.values(for: session.installedExtension)
+            )
         )
         // The person may have typed more, gone back, or run another command in the meantime.
         guard !Task.isCancelled, commandSession?.id == session.id else { return }

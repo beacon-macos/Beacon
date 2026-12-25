@@ -27,7 +27,7 @@ struct SettingsFooter: View {
     private var hints: some View {
         if let control = model.selectedControl {
             KeyHint("↑", "↓", action: "move", scheme: scheme)
-            if control == .theme {
+            if control == .theme || control == .liveCommandTrigger {
                 KeyHint("←", "→", action: "choose", scheme: scheme)
             } else if model.isEnabled(control) {
                 KeyHint("↩", action: returnAction(for: control), scheme: scheme)
@@ -43,12 +43,12 @@ struct SettingsFooter: View {
 
     private func returnAction(for control: SettingsControl) -> String {
         switch control {
-        case .theme: "choose"
+        case .theme, .liveCommandTrigger: "choose"
         case .shortcut: "record"
         case .resetShortcut: "reset"
         case .manageExtensions, .extensionSettings: "open"
-        case .address, .saveAddress: "save"
-        case .removeAddress: "remove"
+        case .extensionSetting, .saveExtensionSetting: "save"
+        case .removeExtensionSetting: "remove"
         case .clipboardHistory: model.clipboardHistory.isEnabled ? "turn off" : "turn on"
         case .clearClipboardHistory: "clear"
         case .automaticUpdates: model.updater.automaticallyInstallsUpdates ? "turn off" : "turn on"
