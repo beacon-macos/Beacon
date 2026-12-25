@@ -6,7 +6,7 @@ import Testing
 @Suite(.serialized)
 struct ExtensionInputTests {
 
-    private static let address = URL(string: "https://hook.example.com/secret")!
+    private static let address = "https://hook.example.com/secret"
 
     // MARK: - Requests
 
@@ -44,16 +44,35 @@ struct ExtensionInputTests {
         }
     }
 
-    @Test func requestsGoOnlyToTheAddressOfTheSetting() async throws {
-        let sender = ExtensionSender.posting(to: ["webhook": Self.address], session: StubProtocol.session { request in
-            #expect(request.httpMethod == "POST")
-            #expect(request.url == Self.address)
-            #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
-            return (422, ["X-Kind": "Echo"], "Hi!")
-        })
+    @Test func requestsGoOnlyToTheAddressOfTheSettingAndHaveTheSecret() async throws {
+        let sender = ExtensionSender.posting(
+            with: [Self.setting, Self.secret],
+            values: ["webhook": Self.address, "token": "s3cret"],
+            session: StubProtocol.session { request in
+                #expect(request.httpMethod == "POST")
+                #expect(request.url?.absoluteString == Self.address)
+                #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
+                #expect(request.value(forHTTPHeaderField: "X-Token") == "s3cret")
+                return (422, ["X-Kind": "Echo"], "Hi!")
+            }
+        )
         #expect(try await sender.send(Data("{}".utf8), "webhook")
             == .init(status: 422, headers: ["x-kind": "Echo"], text: "Hi!"))
-        await #expect(throws: ExtensionError.self) { try await sender.send(Data("{}".utf8), "other") }
+        for settingID in ["token", "other"] {
+            await #expect(throws: ExtensionError.self) { try await sender.send(Data("{}".utf8), settingID) }
+        }
+    }
+
+    @Test func secretsStayWithTheirServerAfterARedirect() {
+        let redirection = ExtensionSender.Redirection(secretHeaders: ["X-Token"])
+        func secret(afterRedirectTo target: String) -> String? {
+            var request = URLRequest(url: URL(string: target)!)
+            request.setValue("s3cret", forHTTPHeaderField: "X-Token")
+            return redirection.request(request, redirectedFrom: URL(string: Self.address))
+                .value(forHTTPHeaderField: "X-Token")
+        }
+        #expect(secret(afterRedirectTo: "https://hook.example.com/next") == "s3cret")
+        #expect(secret(afterRedirectTo: "https://elsewhere.example.org/") == nil)
     }
 
     @Test func permissionToSendIsNewWhenAnUpdateAddsIt() {
@@ -74,31 +93,45 @@ struct ExtensionInputTests {
         #expect(throws: ExtensionError.self) {
             try manifest(settings: [], permissions: ExtensionPermissions(send: true)).validate()
         }
-        #expect(throws: ExtensionError.self) { try manifest(settings: [setting, setting]).validate() }
-    }
-
-    @Test @MainActor func addressesMustBeSecure() {
-        #expect(ExtensionSettings.address(from: " https://hook.example.com/secret\n") == Self.address)
-        for text in ["", "hello", "http://hook.example.com/a", "https://localhost/a", "https://me:pw@example.com/a"] {
-            #expect(ExtensionSettings.address(from: text) == nil)
+        try manifest(settings: [setting, Self.secret]).validate()
+        for settings in [
+            [setting, setting],
+            [Self.secret],
+            [setting, .init(id: "token", title: "Token", type: .secret)],
+            [setting, .init(id: "token", title: "Token", type: .secret, header: "Host")],
+            [setting, .init(id: "token", title: "Token", type: .secret, header: "X: 1")],
+            [.init(id: "webhook", title: "Webhook", type: .url, header: "X-Token")]
+        ] {
+            #expect(throws: ExtensionError.self) { try manifest(settings: settings).validate() }
         }
     }
 
-    @Test @MainActor func addressesAreSavedForThePersonOnlyUntilTheExtensionIsUninstalled() throws {
+    @Test @MainActor func valuesMustFitTheirSetting() {
+        #expect(ExtensionSettings.value(from: " \(Self.address)\n", for: .url) == Self.address)
+        for text in ["", "hello", "http://hook.example.com/a", "https://localhost/a", "https://me:pw@example.com/a"] {
+            #expect(ExtensionSettings.value(from: text, for: .url) == nil)
+        }
+        #expect(ExtensionSettings.value(from: " Bearer s3cret\n", for: .secret) == "Bearer s3cret")
+        for text in ["", " ", "a\nX-Other: b", "ключ", String(repeating: "a", count: 513)] {
+            #expect(ExtensionSettings.value(from: text, for: .secret) == nil)
+        }
+    }
+
+    @Test @MainActor func valuesAreSavedForThePersonOnlyUntilTheExtensionIsUninstalled() throws {
         let root = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         let manager = try manager(in: root, settings: [Self.setting])
-        try manager.settings.setAddress(Self.address, of: "webhook", ofExtension: "test")
+        let installedExtension = try #require(manager.installedExtension(withID: "test"))
+        try manager.settings.setValue(Self.address, of: "webhook", ofExtension: "test")
 
         let directory = root.appending(path: "ExtensionSettings")
-        #expect(ExtensionSettings(directory: directory).addresses(ofExtension: "test") == ["webhook": Self.address])
-        #expect(ExtensionSettings(directory: directory).addresses(ofExtension: "other").isEmpty)
+        #expect(ExtensionSettings(directory: directory).values(for: installedExtension) == ["webhook": Self.address])
         let file = directory.appending(path: "test.json")
         let attributes = try FileManager.default.attributesOfItem(atPath: file.path)
         #expect(attributes[.posixPermissions] as? Int == 0o600)
 
         manager.uninstall("test")
-        #expect(manager.settings.addresses(ofExtension: "test").isEmpty)
+        #expect(manager.settings.values(for: installedExtension).isEmpty)
         #expect(!FileManager.default.fileExists(atPath: file.path))
     }
 
@@ -114,7 +147,7 @@ struct ExtensionInputTests {
         #expect(openedSettings == ["test"])
         #expect(model.commandSession == nil)
 
-        try manager.settings.setAddress(Self.address, of: "webhook", ofExtension: "test")
+        try manager.settings.setValue(Self.address, of: "webhook", ofExtension: "test")
         model.runExtensionCommand(extensionID: "test", commandID: "run")
         #expect(openedSettings == ["test"])
         #expect(model.commandSession?.title == "Run Live")
@@ -126,29 +159,36 @@ struct ExtensionInputTests {
         #expect(openedSettings == ["test", "test"])
     }
 
-    @Test @MainActor func settingsWindowSavesAndRemovesAddresses() throws {
+    @Test @MainActor func settingsWindowSavesAndRemovesValues() throws {
         let root = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
-        let manager = try manager(in: root, settings: [Self.setting])
+        let manager = try manager(in: root, settings: [Self.setting, Self.secret])
         let model = try SettingsModel(defaults: isolatedDefaults(named: #function), extensions: manager)
         model.open(.extensions)
         #expect(model.controls == [.manageExtensions, .extensionSettings(id: "test")])
         model.activate(.extensionSettings(id: "test"))
         #expect(model.openExtension?.id == "test")
-        #expect(model.selectedControl == .address(settingID: "webhook"))
+        #expect(model.selectedControl == .extensionSetting(id: "webhook"))
 
-        model.typeAddress("http://hook.example.com/secret", of: "webhook")
+        model.type("http://hook.example.com/secret", of: "webhook")
         model.activateSelectedControl()
-        #expect(model.savedAddress(of: "webhook") == nil)
-        #expect(model.addressErrors["webhook"] != nil)
-        model.typeAddress(Self.address.absoluteString, of: "webhook")
-        #expect(model.addressErrors.isEmpty)
+        #expect(model.savedValue(of: "webhook") == nil)
+        #expect(model.settingErrors["webhook"] != nil)
+        model.type(Self.address, of: "webhook")
+        #expect(model.settingErrors.isEmpty)
         model.activateSelectedControl()
-        #expect(model.savedAddress(of: "webhook") == Self.address)
-        #expect(model.typedAddress(of: "webhook").isEmpty)
+        #expect(model.savedValue(of: "webhook") == Self.address)
+        #expect(model.typedValue(of: "webhook").isEmpty)
 
-        model.activate(.removeAddress(settingID: "webhook"))
-        #expect(model.savedAddress(of: "webhook") == nil)
+        #expect(model.selectedControl == .extensionSetting(id: "token"))
+        model.type("s3cret", of: "token")
+        model.activateSelectedControl()
+        #expect(model.savedValue(of: "token") == "s3cret")
+        #expect(model.selectedControl == .extensionSetting(id: "token"))
+
+        model.activate(.removeExtensionSetting(id: "webhook"))
+        #expect(model.savedValue(of: "webhook") == nil)
+        #expect(model.savedValue(of: "token") == "s3cret")
 
         #expect(model.goBack())
         #expect(model.openExtension == nil)
@@ -278,6 +318,9 @@ struct ExtensionInputTests {
     // MARK: - Helpers
 
     private static let setting = ExtensionManifest.Setting(id: "webhook", title: "Webhook", type: .url)
+    private static let secret = ExtensionManifest.Setting(
+        id: "token", title: "Token", type: .secret, header: "X-Token"
+    )
 
     private func run(
         query: String,

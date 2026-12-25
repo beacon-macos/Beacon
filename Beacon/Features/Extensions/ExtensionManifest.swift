@@ -21,12 +21,16 @@ nonisolated struct ExtensionManifest: Codable, Hashable, Sendable {
         enum Kind: String, Codable, Sendable {
             /// An https address that the extension may send data to.
             case url
+            /// Text such as a password that Beacon sends in a header of every request.
+            case secret
         }
 
         let id: String
         let title: String
         var description: String?
         let type: Kind
+        /// The name of the header that has the secret.
+        var header: String?
     }
 
     let id: String
@@ -59,13 +63,20 @@ nonisolated struct ExtensionManifest: Codable, Hashable, Sendable {
         let settings = settings ?? []
         guard settings.count <= 10,
               settings.allSatisfy({ Self.isValidIdentifier($0.id) }),
-              Set(settings.map(\.id)).count == settings.count else {
+              Set(settings.map(\.id)).count == settings.count,
+              settings.allSatisfy({ ($0.type == .secret) == ($0.header.map(Self.isValidHeader) ?? false) }) else {
             throw ExtensionError.invalidManifest("The settings are not valid.")
         }
-        guard settings.isEmpty != (permissions?.send ?? false) else {
-            throw ExtensionError.invalidManifest("Settings and the permission to send data need each other.")
+        guard settings.contains(where: { $0.type == .url }) == !settings.isEmpty, settings.isEmpty != (permissions?.send ?? false) else {
+            throw ExtensionError.invalidManifest("Settings need an address and the permission to send data, and the permission needs settings.")
         }
         try permissions?.validate()
+    }
+
+    private static func isValidHeader(_ name: String) -> Bool {
+        let reserved = ["connection", "content-length", "content-type", "host", "transfer-encoding"]
+        return (1...50).contains(name.count) && !reserved.contains(name.lowercased())
+            && name.unicodeScalars.allSatisfy { $0.isASCII && ($0.properties.isAlphabetic || $0 == "-" || ("0"..."9").contains($0)) }
     }
 
     static func isValidIdentifier(_ value: String) -> Bool {

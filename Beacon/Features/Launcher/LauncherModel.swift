@@ -726,7 +726,10 @@ extension LauncherModel {
             session.commandID,
             in: session.installedExtension,
             query: query,
-            sender: .posting(to: extensions.settings.addresses(ofExtension: session.installedExtension.id))
+            sender: .posting(
+                with: session.installedExtension.settings,
+                values: extensions.settings.values(for: session.installedExtension)
+            )
         )
         // The person may have typed more, gone back, or run another command in the meantime.
         guard !Task.isCancelled, commandSession?.id == session.id else { return }

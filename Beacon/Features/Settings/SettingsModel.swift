@@ -17,9 +17,9 @@ enum SettingsControl: Hashable {
     case resetShortcut
     case manageExtensions
     case extensionSettings(id: String)
-    case address(settingID: String)
-    case saveAddress(settingID: String)
-    case removeAddress(settingID: String)
+    case extensionSetting(id: String)
+    case saveExtensionSetting(id: String)
+    case removeExtensionSetting(id: String)
     case clipboardHistory
     case clearClipboardHistory
     case automaticUpdates
@@ -38,9 +38,9 @@ final class SettingsModel {
     private(set) var tab = SettingsTab.general
     private(set) var selectedControl: SettingsControl?
     private(set) var isRecordingShortcut = false
-    /// The typed addresses by setting. The saved ones stay hidden, because anyone who sees them can use them.
-    private(set) var typedAddresses: [String: String] = [:]
-    private(set) var addressErrors: [String: String] = [:]
+    /// What the person typed by setting. Saved values stay hidden, because anyone who sees them can use them.
+    private(set) var typedValues: [String: String] = [:]
+    private(set) var settingErrors: [String: String] = [:]
     private var openExtensionID: String?
 
     @ObservationIgnored private let onManageExtensions: () -> Void
@@ -75,7 +75,11 @@ final class SettingsModel {
         case .general: [.theme, .shortcut, .resetShortcut]
         case .extensions where openExtension != nil:
             (openExtension?.settings ?? []).flatMap { setting -> [SettingsControl] in
-                [.removeAddress(settingID: setting.id), .address(settingID: setting.id), .saveAddress(settingID: setting.id)]
+                [
+                    .removeExtensionSetting(id: setting.id),
+                    .extensionSetting(id: setting.id),
+                    .saveExtensionSetting(id: setting.id)
+                ]
             }
         case .extensions: [.manageExtensions] + extensionsWithSettings.map { .extensionSettings(id: $0.id) }
         case .clipboard: [.clipboardHistory, .clearClipboardHistory]
@@ -98,14 +102,14 @@ final class SettingsModel {
         selectedControl = nil
         isRecordingShortcut = false
         openExtensionID = nil
-        typedAddresses = [:]
-        addressErrors = [:]
+        typedValues = [:]
+        settingErrors = [:]
     }
 
     func openSettings(ofExtension id: String) {
         open(.extensions)
         openExtensionID = id
-        selectedControl = openExtension?.settings.first.map { .address(settingID: $0.id) }
+        selectedControl = (firstEmptySetting ?? openExtension?.settings.first).map { .extensionSetting(id: $0.id) }
     }
 
     /// Returns `false` when there is nothing to go back to.
@@ -144,11 +148,11 @@ final class SettingsModel {
         switch control {
         case .resetShortcut: shortcuts.shortcut != .default
         case .clearClipboardHistory: !clipboardHistory.entries.isEmpty
-        case .saveAddress(let settingID): !typedAddress(of: settingID).isEmpty
-        case .removeAddress(let settingID): savedAddress(of: settingID) != nil
+        case .saveExtensionSetting(let id): !typedValue(of: id).isEmpty
+        case .removeExtensionSetting(let id): savedValue(of: id) != nil
         case .update: !updater.isBusy
-        case .theme, .shortcut, .manageExtensions, .extensionSettings, .address, .clipboardHistory,
-             .automaticUpdates: true
+        case .theme, .shortcut, .manageExtensions, .extensionSettings, .extensionSetting,
+             .clipboardHistory, .automaticUpdates: true
         }
     }
 
@@ -172,8 +176,8 @@ final class SettingsModel {
         case .resetShortcut: shortcuts.shortcut = .default
         case .manageExtensions: onManageExtensions()
         case .extensionSettings(let id): openSettings(ofExtension: id)
-        case .address(let settingID), .saveAddress(let settingID): saveAddress(of: settingID)
-        case .removeAddress(let settingID): setAddress(nil, of: settingID)
+        case .extensionSetting(let id), .saveExtensionSetting(let id): saveTypedValue(of: id)
+        case .removeExtensionSetting(let id): setValue(nil, of: id)
         case .clipboardHistory: clipboardHistory.isEnabled.toggle()
         case .clearClipboardHistory: clipboardHistory.clear()
         case .automaticUpdates: updater.automaticallyInstallsUpdates.toggle()
@@ -208,38 +212,50 @@ final class SettingsModel {
 // MARK: - Settings of an extension
 
 extension SettingsModel {
-    func savedAddress(of settingID: String) -> URL? {
-        openExtension.flatMap { extensions.settings.addresses(ofExtension: $0.id)[settingID] }
+    func savedValue(of settingID: String) -> String? {
+        openExtension.flatMap { extensions.settings.values(for: $0)[settingID] }
     }
 
-    func typedAddress(of settingID: String) -> String {
-        typedAddresses[settingID] ?? ""
+    func typedValue(of settingID: String) -> String {
+        typedValues[settingID] ?? ""
     }
 
-    func typeAddress(_ text: String, of settingID: String) {
+    func type(_ text: String, of settingID: String) {
         // The field writes its text back when it gains or loses the focus.
-        guard text != typedAddress(of: settingID) else { return }
-        typedAddresses[settingID] = text
-        addressErrors[settingID] = nil
+        guard text != typedValue(of: settingID) else { return }
+        typedValues[settingID] = text
+        settingErrors[settingID] = nil
     }
 
-    private func saveAddress(of settingID: String) {
-        guard !typedAddress(of: settingID).isEmpty else { return }
-        guard let address = ExtensionSettings.address(from: typedAddress(of: settingID)) else {
-            addressErrors[settingID] = "Enter a full address that starts with https://."
+    private var firstEmptySetting: ExtensionManifest.Setting? {
+        openExtension?.settings.first { savedValue(of: $0.id) == nil }
+    }
+
+    /// Continues with the next setting that needs a value.
+    private func saveTypedValue(of settingID: String) {
+        guard !typedValue(of: settingID).isEmpty,
+              let setting = openExtension?.settings.first(where: { $0.id == settingID }) else { return }
+        guard let value = ExtensionSettings.value(from: typedValue(of: settingID), for: setting.type) else {
+            settingErrors[settingID] = switch setting.type {
+            case .url: "Enter a full address that starts with https://."
+            case .secret: "Use up to 512 Latin letters, digits, and symbols."
+            }
             return
         }
-        setAddress(address, of: settingID)
+        setValue(value, of: settingID)
+        if settingErrors[settingID] == nil, let firstEmptySetting {
+            selectedControl = .extensionSetting(id: firstEmptySetting.id)
+        }
     }
 
-    private func setAddress(_ address: URL?, of settingID: String) {
+    private func setValue(_ value: String?, of settingID: String) {
         guard let openExtension else { return }
         do {
-            try extensions.settings.setAddress(address, of: settingID, ofExtension: openExtension.id)
-            typedAddresses[settingID] = nil
-            addressErrors[settingID] = nil
+            try extensions.settings.setValue(value, of: settingID, ofExtension: openExtension.id)
+            typedValues[settingID] = nil
+            settingErrors[settingID] = nil
         } catch {
-            addressErrors[settingID] = "Couldn’t change the address. \(error.localizedDescription)"
+            settingErrors[settingID] = "Couldn’t save the change. \(error.localizedDescription)"
         }
     }
 }
