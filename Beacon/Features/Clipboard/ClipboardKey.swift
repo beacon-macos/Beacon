@@ -54,7 +54,6 @@ nonisolated final class ClipboardKey: Sendable {
         }
     }
 
-    /// Replaces the key in the keychain with the one that `add` adds there. `add` returns its name.
     func handOver(_ add: (Data) throws -> String) throws {
         try saved.withLock { saved in
             guard let previous = saved else { return }

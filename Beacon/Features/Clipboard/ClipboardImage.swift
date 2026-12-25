@@ -63,7 +63,6 @@ nonisolated enum ClipboardImage {
         }
     }
 
-    /// Has two pixels for each point of `size`, but never more than the original.
     private static func scaledImage(
         of source: CGImageSource,
         width: Int,

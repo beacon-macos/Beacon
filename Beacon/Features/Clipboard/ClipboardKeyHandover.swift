@@ -13,7 +13,6 @@ nonisolated enum ClipboardKeyHandover {
     private static let keyLength = 32
     private static let timeLimit: TimeInterval = 5
 
-    /// Returns the name under which the new version added the key.
     static func send(_ key: Data, to update: Updater.VerifiedUpdate) throws -> String {
         let process = Process()
         let input = Pipe()
@@ -41,7 +40,6 @@ nonisolated enum ClipboardKeyHandover {
         return id.uuidString
     }
 
-    /// Returns `false` when Beacon was not started to receive a key.
     static func receiveIfRequested(keychain: ClipboardKeychain) -> Bool {
         guard CommandLine.arguments.dropFirst().first == argument else { return false }
         let id = UUID().uuidString

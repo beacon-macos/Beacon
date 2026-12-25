@@ -30,7 +30,6 @@ actor ClipboardStore {
         [directory, unencryptedURL].contains { FileManager.default.fileExists(atPath: $0.path) }
     }
 
-    /// Lets the version of Beacon that replaced this one read the history.
     nonisolated func handOver(to update: Updater.VerifiedUpdate) {
         try? key.handOver { try ClipboardKeyHandover.send($0, to: update) }
     }

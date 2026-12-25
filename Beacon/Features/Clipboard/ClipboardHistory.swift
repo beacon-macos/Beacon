@@ -171,7 +171,6 @@ final class ClipboardHistory {
         record(text, source: source)
     }
 
-    /// Returns `false` when the saved image cannot be read.
     func copyImage(of entry: Entry) async -> Bool {
         guard let image = entry.image, let data = await store.image(id: entry.id) else { return false }
         pasteboard.clearContents()

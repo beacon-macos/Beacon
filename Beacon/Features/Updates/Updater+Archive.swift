@@ -5,7 +5,6 @@ import Security
 extension Updater {
     nonisolated struct VerifiedUpdate {
         let applicationURL: URL
-        /// Identifies the code that was verified.
         let codeHash: Data
     }
 
