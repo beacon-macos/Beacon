@@ -50,6 +50,7 @@ final class LauncherModel {
     private var extensionListings: [LauncherResult] = []
     @ObservationIgnored private var liveCommandTask: Task<Void, Never>?
     @ObservationIgnored private var imagePreviewTask: Task<Void, Never>?
+    @ObservationIgnored private var imageCopyTask: Task<Void, Never>?
 
     init(
         favorites: FavoritesStore,
@@ -588,7 +589,9 @@ extension LauncherModel {
 
     private func copy(_ entry: ClipboardHistory.Entry, pastes: Bool) {
         guard let text = entry.text else {
-            Task {
+            guard imageCopyTask == nil else { return }
+            imageCopyTask = Task {
+                defer { imageCopyTask = nil }
                 guard await clipboardHistory.copyImage(of: entry) else {
                     showUnreadableImageError()
                     return

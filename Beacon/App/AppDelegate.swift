@@ -132,7 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Waits for the setup, so that nothing is recorded or downloaded before the person has chosen.
     private func startOptionalServices() {
-        // The unit test host shares the installed Beacon's history file, so it must not record into it.
+        // The unit test host shares its history with debug builds, so it must not record into it.
         if !Self.isRunningUnitTests {
             Task { await dependencies.clipboardHistory.start() }
         }

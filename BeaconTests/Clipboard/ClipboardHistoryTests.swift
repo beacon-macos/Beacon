@@ -470,6 +470,26 @@ struct ClipboardHistoryTests {
         try await waitUntil { workspace.pasteCount == 2 }
     }
 
+    @Test func pressingReturnAgainPastesTheImageOnlyOnce() async throws {
+        let fixture = try await makeFixture(named: #function)
+        defer { fixture.cleanUp() }
+        let workspace = WorkspaceSpy()
+        let model = LauncherModel(defaults: fixture.defaults, clipboardHistory: fixture.history, workspace: workspace)
+        fixture.copy(try Self.image(width: 4, height: 3, as: .png), as: .png)
+        try await waitUntil { fixture.history.entries.count == 1 }
+        model.openClipboardHistory()
+
+        for expectedCount in 1...2 {
+            model.selectResult(at: 0)
+            model.runSelected()
+            model.runSelected()
+            model.runSelected()
+            try await waitUntil { workspace.pasteCount >= expectedCount }
+            try await Task.sleep(for: .milliseconds(100))
+            #expect(workspace.pasteCount == expectedCount)
+        }
+    }
+
     @Test func imagePreviewClosesWithoutLeavingThePage() async throws {
         let fixture = try await makeFixture(named: #function)
         defer { fixture.cleanUp() }
