@@ -14,6 +14,8 @@ nonisolated struct ExtensionManifest: Codable, Hashable, Sendable {
         var placeholder: String?
         /// Whether the command runs again for the text typed so far, instead of Beacon filtering its items.
         var live: Bool?
+        /// The seconds without typing after which a live command runs.
+        var liveDelay: Double?
     }
 
     /// Something the person enters on the extension's page in Beacon Settings.
@@ -59,6 +61,10 @@ nonisolated struct ExtensionManifest: Codable, Hashable, Sendable {
         }
         for command in commands where !Self.isValidIdentifier(command.id) {
             throw ExtensionError.invalidManifest("“\(command.id)” is not a valid command identifier.")
+        }
+        for case let (command, delay?) in commands.map({ ($0, $0.liveDelay) })
+        where command.live != true || !(0.3...5).contains(delay) {
+            throw ExtensionError.invalidManifest("The delay of “\(command.id)” is not valid.")
         }
         let settings = settings ?? []
         guard settings.count <= 10,

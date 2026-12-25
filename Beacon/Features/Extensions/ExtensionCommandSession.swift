@@ -5,6 +5,7 @@ struct ExtensionCommandSession: Identifiable {
     let installedExtension: InstalledExtension
     let commandID: String
     let isLive: Bool
+    let liveDelay: Duration
     let extensionName: String
     let title: String
     let placeholder: String
@@ -19,6 +20,7 @@ struct ExtensionCommandSession: Identifiable {
         self.installedExtension = installedExtension
         commandID = command.id
         isLive = command.live ?? false
+        liveDelay = .seconds(command.liveDelay ?? 0.6)
         // A live command waits for the person to type.
         isLoading = !isLive
         extensionName = manifest.name

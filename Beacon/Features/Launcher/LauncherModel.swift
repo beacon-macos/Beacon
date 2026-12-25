@@ -5,7 +5,6 @@ import Observation
 @Observable
 final class LauncherModel {
     private static let maximumMatchCount = 30
-    private static let liveCommandDelay = Duration.milliseconds(600)
 
     var query = "" {
         didSet {
@@ -715,7 +714,7 @@ extension LauncherModel {
 
         guard !text.isEmpty else { return }
         liveCommandTask = Task {
-            try? await Task.sleep(for: Self.liveCommandDelay)
+            try? await Task.sleep(for: session.liveDelay)
             guard !Task.isCancelled else { return }
             await run(session, query: text)
         }

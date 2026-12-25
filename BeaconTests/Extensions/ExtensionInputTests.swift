@@ -208,6 +208,24 @@ struct ExtensionInputTests {
 
     // MARK: - Launcher
 
+    @Test @MainActor func extensionsChooseHowLongLiveCommandsWait() throws {
+        func delay(_ command: ExtensionManifest.Command) throws -> Duration {
+            let manifest = manifest(commands: [command])
+            try manifest.validate()
+            let installedExtension = InstalledExtension(manifest: manifest, directory: URL(filePath: "/"))
+            return ExtensionCommandSession(command: command, installedExtension: installedExtension, icon: nil).liveDelay
+        }
+        #expect(try delay(.init(id: "run", title: "Run", live: true)) == .seconds(0.6))
+        #expect(try delay(.init(id: "run", title: "Run", live: true, liveDelay: 1.5)) == .seconds(1.5))
+        for command in [
+            ExtensionManifest.Command(id: "run", title: "Run", live: true, liveDelay: 0),
+            .init(id: "run", title: "Run", live: true, liveDelay: 60),
+            .init(id: "run", title: "Run", liveDelay: 1)
+        ] {
+            #expect(throws: ExtensionError.self) { try delay(command) }
+        }
+    }
+
     @Test @MainActor func liveCommandRunsForTheLatestTextAndCopiesItsResult() async throws {
         let root = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -345,8 +363,9 @@ struct ExtensionInputTests {
     }
 
     private func manifest(
-        settings: [ExtensionManifest.Setting],
-        permissions: ExtensionPermissions? = nil
+        settings: [ExtensionManifest.Setting] = [],
+        permissions: ExtensionPermissions? = nil,
+        commands: [ExtensionManifest.Command] = [.init(id: "run", title: "Run Live", live: true)]
     ) -> ExtensionManifest {
         ExtensionManifest(
             id: "test",
@@ -354,7 +373,7 @@ struct ExtensionInputTests {
             description: "An extension used by the tests.",
             version: "1.0.0",
             main: "main.js",
-            commands: [ExtensionManifest.Command(id: "run", title: "Run Live", live: true)],
+            commands: commands,
             settings: settings,
             permissions: permissions ?? ExtensionPermissions(send: !settings.isEmpty)
         )
