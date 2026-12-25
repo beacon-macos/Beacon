@@ -3,6 +3,7 @@ import SwiftUI
 
 struct RowText: View {
     let title: String
+    var titleLineLimit = 1
     var note: String?
     let detail: String
     let scheme: ColorScheme
@@ -10,6 +11,7 @@ struct RowText: View {
     var body: some View {
         HStack(spacing: 10) {
             Text(title)
+                .lineLimit(titleLineLimit)
                 .font(.beacon(13, weight: .medium))
                 .foregroundStyle(Color.beaconInk(scheme))
                 .layoutPriority(1)
@@ -38,7 +40,7 @@ struct RowChrome: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(.horizontal, 14)
-            .frame(height: 34)
+            .frame(minHeight: 34)
             .contentShape(Rectangle())
             .background(isSelected ? Color.beaconSelection(scheme) : .clear)
             .overlay(alignment: .leading) {

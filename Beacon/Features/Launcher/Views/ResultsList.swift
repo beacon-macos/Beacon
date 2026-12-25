@@ -38,7 +38,7 @@ struct ResultsList: View {
 
     @ViewBuilder
     private func row(for result: LauncherResult, at index: Int) -> some View {
-        let isSelected = !model.isSettingsButtonSelected && index == model.selectedIndex
+        let isSelected = result.id == model.selectedResult?.id
         if case .extensionListing(let listing) = result.target {
             let isShowingPermissions = model.listingIDShowingPermissions == listing.id
             let selectedButton = isSelected ? model.selectedExtensionButton : nil

@@ -7,6 +7,7 @@ nonisolated enum ExtensionError: LocalizedError, Equatable {
     case script(String)
     case invalidResult(String)
     case notPermitted(String)
+    case request(String)
 
     var errorDescription: String? {
         switch self {
@@ -22,6 +23,8 @@ nonisolated enum ExtensionError: LocalizedError, Equatable {
             return "The extension returned invalid results: \(message)"
         case .notPermitted(let action):
             return "The extension is not allowed to \(action)."
+        case .request(let message):
+            return message
         }
     }
 }

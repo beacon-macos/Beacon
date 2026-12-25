@@ -46,6 +46,7 @@ final class WorkspaceSpy: Workspace {
     private(set) var openedApplications: [URL] = []
     private(set) var shownURLs: [URL] = []
     private(set) var trashedURLs: [URL] = []
+    private(set) var pasteCount = 0
     var trashError: Error?
 
     nonisolated init() {}
@@ -64,6 +65,10 @@ final class WorkspaceSpy: Workspace {
 
     func showInFinder(_ url: URL) {
         shownURLs.append(url)
+    }
+
+    func pasteIntoFocusedField() {
+        pasteCount += 1
     }
 
     func moveToTrash(_ url: URL) async throws {

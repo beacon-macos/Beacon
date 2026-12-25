@@ -17,6 +17,7 @@ struct ResultOption: Hashable {
         case clearTerminal
         case newSavedCommand(String)
         case deleteSavedCommand(String)
+        case openExtensionSettings(id: String)
     }
 
     let title: String

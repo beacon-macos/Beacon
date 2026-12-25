@@ -115,6 +115,14 @@ struct SettingsModelTests {
         #expect(openCount == 1)
     }
 
+    @Test func horizontalArrowsStayInATextField() throws {
+        let model = try makeModel()
+        #expect(!press(.right, isEditingText: true, in: model))
+        #expect(model.tab == .general)
+        #expect(press(.down, isEditingText: true, in: model))
+        #expect(model.selectedControl == .theme)
+    }
+
     private enum Key: UInt16 {
         case `return` = 36
         case tab = 48
@@ -132,6 +140,7 @@ struct SettingsModelTests {
         _ key: Key,
         modifiers: NSEvent.ModifierFlags = [],
         isRepeat: Bool = false,
+        isEditingText: Bool = false,
         in model: SettingsModel
     ) -> Bool {
         let event = NSEvent.keyEvent(
@@ -147,25 +156,13 @@ struct SettingsModelTests {
             isARepeat: isRepeat,
             keyCode: key.rawValue
         )!
-        return model.handleKeyDown(event)
+        return model.handleKeyDown(event, isEditingText: isEditingText)
     }
 
     private func makeModel(
         named name: String = #function,
         onManageExtensions: @escaping () -> Void = {}
     ) throws -> SettingsModel {
-        let defaults = isolatedDefaults(named: name)
-        return SettingsModel(
-            appearance: AppearanceSettings(defaults: defaults),
-            shortcuts: ShortcutSettings(defaults: defaults),
-            clipboardHistory: ClipboardHistory(
-                pasteboard: NSPasteboard(name: NSPasteboard.Name("BeaconTests.\(UUID().uuidString)")),
-                storageURL: try temporaryDirectory().appending(path: "ClipboardHistory.json"),
-                defaults: defaults
-            ),
-            updater: Updater(defaults: defaults),
-            onManageExtensions: onManageExtensions,
-            onInstallUpdate: {}
-        )
+        try SettingsModel(defaults: isolatedDefaults(named: name), onManageExtensions: onManageExtensions)
     }
 }

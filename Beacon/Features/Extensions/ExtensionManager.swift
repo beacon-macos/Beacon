@@ -32,7 +32,7 @@ final class ExtensionManager {
 
     private nonisolated static let maximumDownloadSize = 1_000_000
 
-    nonisolated static let repositoryName = "dhkey/extensions"
+    nonisolated static let repositoryName = "dhkey/beacon-extensions"
     nonisolated static let repositoryURL = URL(string: "https://raw.githubusercontent.com/\(repositoryName)/master/")!
 
     nonisolated static var defaultDirectory: URL {
@@ -48,6 +48,7 @@ final class ExtensionManager {
     var onInstalledExtensionsChanged: (() -> Void)?
 
     let directory: URL
+    let settings: ExtensionSettings
     private let repositoryURL: URL
     private let session: URLSession
 
@@ -57,6 +58,11 @@ final class ExtensionManager {
         session: URLSession = .shared
     ) {
         self.directory = directory
+        // Next to the extensions, because an update replaces the folder of its extension.
+        settings = ExtensionSettings(
+            directory: directory.deletingLastPathComponent()
+                .appending(path: "ExtensionSettings", directoryHint: .isDirectory)
+        )
         self.repositoryURL = repositoryURL
         self.session = session
     }
@@ -175,6 +181,7 @@ final class ExtensionManager {
         errorMessage = nil
         do {
             try FileManager.default.removeItem(at: installedExtension.directory)
+            settings.removeAll(ofExtension: id)
         } catch {
             errorMessage = error.localizedDescription
         }

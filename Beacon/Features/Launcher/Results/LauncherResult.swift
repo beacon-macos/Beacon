@@ -15,6 +15,12 @@ struct LauncherResult: Identifiable, Hashable {
         return false
     }
 
+    /// Text to copy or paste is worth reading in full before it is used.
+    var titleLineLimit: Int {
+        if case .extensionItem(let item) = target, item.action.text != nil { return 100 }
+        return 1
+    }
+
     /// All applications have the same subtitle, and so do all saved commands. Searching it would find every one.
     var searchableSubtitle: String {
         switch target {

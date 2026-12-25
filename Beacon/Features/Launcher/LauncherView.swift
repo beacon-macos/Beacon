@@ -46,6 +46,7 @@ struct LauncherView: View {
         }
         .onChange(of: model.query) { model.openTerminalIfRequested() }
         .onChange(of: model.isShowingTerminal) { Task { await focusSearch() } }
+        .onChange(of: model.isEditingLongText) { Task { await focusSearch() } }
         .modifier(LauncherKeyCommands(model: model))
     }
 

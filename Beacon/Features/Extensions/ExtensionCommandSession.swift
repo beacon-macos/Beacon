@@ -2,16 +2,25 @@ import AppKit
 
 struct ExtensionCommandSession: Identifiable {
     let id = UUID()
+    let installedExtension: InstalledExtension
+    let commandID: String
+    let isLive: Bool
     let extensionName: String
     let title: String
     let placeholder: String
     let icon: NSImage?
     let symbolName: String
     var items: [LauncherResult] = []
-    var isLoading = true
+    var isLoading: Bool
     var errorMessage: String?
 
-    init(command: ExtensionManifest.Command, manifest: ExtensionManifest, icon: NSImage?) {
+    init(command: ExtensionManifest.Command, installedExtension: InstalledExtension, icon: NSImage?) {
+        let manifest = installedExtension.manifest
+        self.installedExtension = installedExtension
+        commandID = command.id
+        isLive = command.live ?? false
+        // A live command waits for the person to type.
+        isLoading = !isLive
         extensionName = manifest.name
         title = command.title
         placeholder = command.placeholder ?? "Search \(command.title)"

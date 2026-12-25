@@ -14,7 +14,12 @@ struct ResultRow: View {
             HStack(spacing: 10) {
                 ResultIcon(icon: result.icon, symbolName: result.symbolName, tint: result.tint, scheme: scheme)
 
-                RowText(title: result.title, detail: result.subtitle, scheme: scheme)
+                RowText(
+                    title: result.title,
+                    titleLineLimit: result.titleLineLimit,
+                    detail: result.subtitle,
+                    scheme: scheme
+                )
 
                 Spacer(minLength: 12)
 
@@ -37,6 +42,7 @@ struct ResultRow: View {
                         .accessibilityHidden(true)
                 }
             }
+            .padding(.vertical, 6)
             .modifier(RowChrome(isSelected: isSelected, scheme: scheme))
         }
         .buttonStyle(.plain)

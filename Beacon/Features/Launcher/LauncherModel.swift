@@ -5,6 +5,7 @@ import Observation
 @Observable
 final class LauncherModel {
     private static let maximumMatchCount = 30
+    private static let liveCommandDelay = Duration.milliseconds(600)
 
     var query = "" {
         didSet {
@@ -13,6 +14,7 @@ final class LauncherModel {
             closeOptions()
             errorMessage = nil
             selectFirstResult()
+            refreshLiveCommand()
             rebuildResults()
         }
     }
@@ -28,6 +30,7 @@ final class LauncherModel {
     @ObservationIgnored var onPresent: (() -> Void)?
     @ObservationIgnored var onDismiss: (() -> Void)?
     @ObservationIgnored var onOpenSettings: (() -> Void)?
+    @ObservationIgnored var onOpenExtensionSettings: ((_ extensionID: String) -> Void)?
 
     let applications: ApplicationIndex
     let extensions: ExtensionManager
@@ -44,6 +47,7 @@ final class LauncherModel {
     /// Kept between keystrokes because looking up extension icons is slow.
     private var extensionCommands: [LauncherResult] = []
     private var extensionListings: [LauncherResult] = []
+    @ObservationIgnored private var liveCommandTask: Task<Void, Never>?
 
     init(
         favorites: FavoritesStore,
@@ -116,6 +120,11 @@ extension LauncherModel {
         return nil
     }
 
+    /// Whether the search field holds the text that a command works with, rather than a short search.
+    var isEditingLongText: Bool {
+        commandSession?.isLive ?? false
+    }
+
     /// Starts on the home page, but returns to the terminal as it was, because a program may still run in it.
     func prepareForPresentation() {
         if isShowingTerminal {
@@ -144,6 +153,11 @@ extension LauncherModel {
     func openSettings() {
         dismiss()
         onOpenSettings?()
+    }
+
+    private func openExtensionSettings(_ extensionID: String) {
+        dismiss()
+        onOpenExtensionSettings?(extensionID)
     }
 
     func goBack() {
@@ -188,7 +202,8 @@ extension LauncherModel {
         let previousListingID = selectedExtensionListing?.id
         results = switch page {
         case .home: isQueryBlank ? favoriteResults() : matchingResults()
-        case .extensionCommand(let session): SearchMatcher.filtered(session.items, by: normalizedQuery)
+        case .extensionCommand(let session):
+            session.isLive ? session.items : SearchMatcher.filtered(session.items, by: normalizedQuery)
         case .extensions: SearchMatcher.filtered(extensionListings, by: normalizedQuery)
         case .clipboardHistory: clipboardHistory.entries(matching: query).map(clipboardResults.result)
         case .terminal: [.terminal]
@@ -243,7 +258,9 @@ extension LauncherModel {
 
 extension LauncherModel {
     var selectedResult: LauncherResult? {
-        guard !isSettingsButtonSelected, results.indices.contains(selectedIndex) else { return nil }
+        guard !isSettingsButtonSelected, !isShowingOutdatedItems, results.indices.contains(selectedIndex) else {
+            return nil
+        }
         return results[selectedIndex]
     }
 
@@ -356,7 +373,9 @@ extension LauncherModel {
         case .url(let url):
             favorite + ResultOption.options(for: url)
         case .extensionCommand(let extensionID, _):
-            favorite + [ExtensionResults.uninstallOption(forExtension: extensionID)]
+            favorite
+                + settingsOptions(forExtension: extensionID)
+                + [ExtensionResults.uninstallOption(forExtension: extensionID)]
         case .extensionItem(let item):
             extensionResults.options(for: item)
         case .extensionListing(let listing):
@@ -364,7 +383,7 @@ extension LauncherModel {
                 for: listing,
                 isUpdateAvailable: extensions.isUpdateAvailable(for: listing.id),
                 isShowingPermissions: listingIDShowingPermissions == listing.id
-            )
+            ) + settingsOptions(forExtension: listing.id)
         case .clipboardEntry(let entry):
             ClipboardResults.options(for: entry)
         case .terminal:
@@ -376,6 +395,12 @@ extension LauncherModel {
         case .settings, .extensions, .clipboardHistory, .newSavedCommand, .copy, .reloadExchangeRates, .checkForUpdates, .update:
             favorite
         }
+    }
+
+    private func settingsOptions(forExtension id: String) -> [ResultOption] {
+        guard let installedExtension = extensions.installedExtension(withID: id),
+              !installedExtension.settings.isEmpty else { return [] }
+        return [ExtensionResults.settingsOption(forExtension: id)]
     }
 
     private func perform(_ action: ResultOption.Action, on result: LauncherResult) {
@@ -390,7 +415,8 @@ extension LauncherModel {
             dismiss()
         case .extensionAction(let action):
             perform(action)
-            dismiss()
+        case .openExtensionSettings(let id):
+            openExtensionSettings(id)
         case .openFolder(let url, let application):
             workspace.open(url, inApplication: application)
             dismiss()
@@ -458,7 +484,6 @@ extension LauncherModel {
             dismiss()
         case .extensionItem(let item):
             perform(item.action)
-            dismiss()
         case .clipboardEntry(let entry):
             clipboardHistory.copy(entry.text, source: entry.source)
             dismiss()
@@ -502,6 +527,7 @@ extension LauncherModel {
     }
 
     private func perform(_ action: ExtensionAction) {
+        dismiss()
         switch action {
         case .open(let target, let application):
             guard let url = ExtensionAction.url(forTarget: target) else { return }
@@ -510,6 +536,11 @@ extension LauncherModel {
             } else {
                 workspace.open(url)
             }
+        case .copy(let text):
+            clipboardHistory.copy(text)
+        case .paste(let text):
+            clipboardHistory.copy(text)
+            workspace.pasteIntoFocusedField()
         }
     }
 
@@ -650,31 +681,63 @@ extension LauncherModel {
         guard let installedExtension = extensions.installedExtension(withID: extensionID),
               let command = installedExtension.manifest.commands.first(where: { $0.id == commandID }) else { return }
 
-        let manifest = installedExtension.manifest
-        let icon = extensionResults.image(for: manifest.icon)
-        let session = ExtensionCommandSession(command: command, manifest: manifest, icon: icon)
+        guard extensions.settings.isComplete(for: installedExtension) else {
+            openExtensionSettings(extensionID)
+            return
+        }
+
+        let icon = extensionResults.image(for: installedExtension.manifest.icon)
+        let session = ExtensionCommandSession(command: command, installedExtension: installedExtension, icon: icon)
         show(.extensionCommand(session))
 
-        Task {
-            let outcome = await Task.detached(priority: .userInitiated) {
-                Result { try ExtensionRuntime.runCommand(commandID, in: installedExtension) }
-            }.value
-            finish(session, with: outcome, extensionID: extensionID)
+        guard !session.isLive else { return }
+        Task { await run(session) }
+    }
+
+    /// Whether the items still belong to the text before the last keystroke. They stay visible so the list does not
+    /// flicker, but cannot be chosen.
+    private var isShowingOutdatedItems: Bool {
+        commandSession.map { $0.isLive && $0.isLoading } ?? false
+    }
+
+    /// Runs a live command for the typed text once the person pauses.
+    private func refreshLiveCommand() {
+        liveCommandTask?.cancel()
+        guard var session = commandSession, session.isLive else { return }
+
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        session.isLoading = !text.isEmpty
+        session.errorMessage = nil
+        if text.isEmpty {
+            session.items = []
+        }
+        page = .extensionCommand(session)
+
+        guard !text.isEmpty else { return }
+        liveCommandTask = Task {
+            try? await Task.sleep(for: Self.liveCommandDelay)
+            guard !Task.isCancelled else { return }
+            await run(session, query: text)
         }
     }
 
-    private func finish(
-        _ session: ExtensionCommandSession,
-        with outcome: Result<[ExtensionItem], Error>,
-        extensionID: String
-    ) {
-        // The person may have gone back or run another command in the meantime.
-        guard commandSession?.id == session.id else { return }
+    private func run(_ session: ExtensionCommandSession, query: String? = nil) async {
+        let outcome = await ExtensionRuntime.run(
+            session.commandID,
+            in: session.installedExtension,
+            query: query,
+            sender: .posting(to: extensions.settings.addresses(ofExtension: session.installedExtension.id))
+        )
+        // The person may have typed more, gone back, or run another command in the meantime.
+        guard !Task.isCancelled, commandSession?.id == session.id else { return }
 
         var session = session
         switch outcome {
-        case .success(let items): session.items = extensionResults.items(items, fromExtension: extensionID)
-        case .failure(let error): session.errorMessage = error.localizedDescription
+        case .success(let items):
+            session.items = extensionResults.items(items, fromExtension: session.installedExtension.id)
+        case .failure(let error):
+            session.items = []
+            session.errorMessage = error.localizedDescription
         }
         session.isLoading = false
         page = .extensionCommand(session)

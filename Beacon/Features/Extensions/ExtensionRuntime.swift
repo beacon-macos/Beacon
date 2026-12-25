@@ -4,12 +4,35 @@ import JavaScriptCore
 nonisolated enum ExtensionRuntime {
     struct Limits {
         var seconds = 5.0
+        /// For all requests of one run together.
+        var requestSeconds = 30.0
         var fileSize = 16_000_000
         var resultSize = 4_000_000
         var itemCount = 1_000
     }
 
-    static func runCommand(_ commandID: String, in installedExtension: InstalledExtension) throws -> [ExtensionItem] {
+    /// Runs the command on a thread of its own, because it blocks the thread while it reads files or waits for an answer.
+    static func run(
+        _ commandID: String,
+        in installedExtension: InstalledExtension,
+        query: String? = nil,
+        sender: ExtensionSender?
+    ) async -> Result<[ExtensionItem], Error> {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(returning: Result {
+                    try runCommand(commandID, in: installedExtension, query: query, sender: sender)
+                })
+            }
+        }
+    }
+
+    private static func runCommand(
+        _ commandID: String,
+        in installedExtension: InstalledExtension,
+        query: String?,
+        sender: ExtensionSender?
+    ) throws -> [ExtensionItem] {
         let source: String
         do {
             source = try String(contentsOf: installedExtension.scriptURL, encoding: .utf8)
@@ -20,7 +43,9 @@ nonisolated enum ExtensionRuntime {
             commandID,
             source: source,
             sourceURL: installedExtension.scriptURL,
-            access: ExtensionAccess(permissions: installedExtension.manifest.permissions ?? ExtensionPermissions())
+            query: query,
+            access: ExtensionAccess(permissions: installedExtension.manifest.permissions ?? ExtensionPermissions()),
+            sender: sender
         )
     }
 
@@ -28,7 +53,9 @@ nonisolated enum ExtensionRuntime {
         _ commandID: String,
         source: String,
         sourceURL: URL? = nil,
+        query: String? = nil,
         access: ExtensionAccess,
+        sender: ExtensionSender? = nil,
         limits: Limits = Limits()
     ) throws -> [ExtensionItem] {
         guard let context = JSContext(), limitExecutionTime(of: context, to: limits.seconds) else {
@@ -47,7 +74,9 @@ nonisolated enum ExtensionRuntime {
         let registerCommand: @convention(block) (String, JSValue) -> Void = { id, handler in
             handlers[id] = handler
         }
-        installAPI(in: context, access: access, limits: limits, registerCommand: registerCommand)
+        installAPI(
+            in: context, access: access, sender: sender, limits: limits, registerCommand: registerCommand
+        )
 
         context.evaluateScript(source, withSourceURL: sourceURL)
         if let exceptionMessage { throw ExtensionError.script(exceptionMessage) }
@@ -55,7 +84,7 @@ nonisolated enum ExtensionRuntime {
         guard let handler = handlers[commandID], handler.isObject else {
             throw ExtensionError.commandNotFound(commandID)
         }
-        let result = handler.call(withArguments: [])
+        let result = handler.call(withArguments: query.map { [$0] } ?? [])
         if let exceptionMessage { throw ExtensionError.script(exceptionMessage) }
         guard let result, !result.isUndefined, !result.isNull else { return [] }
 
@@ -75,9 +104,9 @@ nonisolated enum ExtensionRuntime {
             throw ExtensionError.invalidResult(String(describing: error))
         }
         for item in items {
-            try access.validate(item.action)
+            try access.validate(item.action, title: item.title)
             for option in item.options ?? [] {
-                try access.validate(option.action)
+                try access.validate(option.action, title: option.title)
             }
         }
         return items
@@ -86,9 +115,11 @@ nonisolated enum ExtensionRuntime {
     private static func installAPI(
         in context: JSContext,
         access: ExtensionAccess,
+        sender: ExtensionSender?,
         limits: Limits,
         registerCommand: @escaping @convention(block) (String, JSValue) -> Void
     ) {
+        let requestDeadline = Date(timeIntervalSinceNow: limits.requestSeconds)
         let beacon = JSValue(newObjectIn: context)!
         beacon.setObject(registerCommand, forKeyedSubscript: "registerCommand" as NSString)
         beacon.setObject(access.homeDirectory.path, forKeyedSubscript: "homeDirectory" as NSString)
@@ -126,6 +157,23 @@ nonisolated enum ExtensionRuntime {
             }
         }
         beacon.setObject(querySQLite, forKeyedSubscript: "querySQLite" as NSString)
+
+        let post: @convention(block) (String, JSValue) -> Any = { settingID, body in
+            throwingToScript {
+                guard access.permissions.send, let sender else {
+                    throw ExtensionError.notPermitted("send data")
+                }
+                guard let json = body.context.objectForKeyedSubscript("JSON").invokeMethod("stringify", withArguments: [body]),
+                      json.isString, let text = json.toString() else {
+                    throw ExtensionError.request("The data to send must be JSON.")
+                }
+                let response = try sender.waitForResponse(
+                    to: Data(text.utf8), settingID: settingID, seconds: max(0, requestDeadline.timeIntervalSinceNow)
+                )
+                return ["status": response.status, "headers": response.headers, "text": response.text]
+            }
+        }
+        beacon.setObject(post, forKeyedSubscript: "post" as NSString)
         context.setObject(beacon, forKeyedSubscript: "beacon" as NSString)
 
         let log: @convention(block) () -> Void = {
