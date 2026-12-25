@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.15.0](https://github.com/dhkey/Beacon/compare/v1.14.1...v1.15.0) (2026-12-25)
+
+
+### Features
+
+* **launcher:** go to the settings button with ↑ from the first result ([#45](https://github.com/dhkey/Beacon/issues/45)) ([7e72eeb](https://github.com/dhkey/Beacon/commit/7e72eebde356ba9b6b546ca93775566e4c3219b4))
+* **updates:** show a notice with the changelog after an update ([#47](https://github.com/dhkey/Beacon/issues/47)) ([0013cf9](https://github.com/dhkey/Beacon/commit/0013cf9e569db65b6cd28fefc3b5c54b59a72e84))
+
+
+### Bug Fixes
+
+* **extensions:** release the script context after each run ([#49](https://github.com/dhkey/Beacon/issues/49)) ([b23868d](https://github.com/dhkey/Beacon/commit/b23868dd445cc5a7885ddf25c5ff5c6dae671099))
+* **settings:** start on the General tab every time settings open ([#48](https://github.com/dhkey/Beacon/issues/48)) ([2671890](https://github.com/dhkey/Beacon/commit/26718903dde3c3d757bb3235e20a6b28547267a9))
+
 ## [1.14.1](https://github.com/dhkey/Beacon/compare/v1.14.0...v1.14.1) (2026-12-25)
 
 
