@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.14.0](https://github.com/dhkey/Beacon/compare/v1.13.0...v1.14.0) (2026-12-25)
+
+
+### Features
+
+* **extensions:** add secrets, a delay, and kept text for live commands ([#42](https://github.com/dhkey/Beacon/issues/42)) ([5c5b829](https://github.com/dhkey/Beacon/commit/5c5b829c15a2c541bee4ee51c501d1abbda699c1))
+* **extensions:** add settings, requests, and live commands ([#41](https://github.com/dhkey/Beacon/issues/41)) ([773c8d7](https://github.com/dhkey/Beacon/commit/773c8d75a1e89fa4156e01f2a6aa33e2b5ff4358))
+* **settings:** ask about optional features on first launch ([#39](https://github.com/dhkey/Beacon/issues/39)) ([2bb4e8f](https://github.com/dhkey/Beacon/commit/2bb4e8f39caebcbb591c760c6923a8e7d759bada))
+
 ## [1.13.0](https://github.com/dhkey/Beacon/compare/v1.12.0...v1.13.0) (2026-12-24)
 
 
