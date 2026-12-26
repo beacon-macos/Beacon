@@ -36,13 +36,7 @@ struct SettingsView: View {
         }
         .frame(width: 640)
         .fixedSize()
-        .background(Color.beaconCanvas(scheme))
-        .overlay {
-            Rectangle()
-                .strokeBorder(Color.beaconBorder(scheme))
-                .allowsHitTesting(false)
-        }
-        .background(WindowAppearance(appearance: model.appearance.theme.appearance))
+        .windowStyle(model.appearance)
         .animation(.easeInOut(duration: 0.25), value: scheme)
     }
 

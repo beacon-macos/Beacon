@@ -21,11 +21,11 @@ The project intentionally has no third-party dependencies.
 The code is organized in vertical slices: everything a feature needs, from its logic to its launcher results and settings section, is in its folder.
 
 - `Beacon/App/`: the entry point, `AppDelegate`, and `AppDependencies`, the only place that creates services and connects them
-- `Beacon/Features/Launcher/`: `LauncherModel` (query, open page, selection, and running results), search ranking, favorites, the panel, and the launcher's views
+- `Beacon/Features/Launcher/`: `LauncherModel` (query, open page, selection, and running results, split by topic into `LauncherModel+….swift`), `LauncherSearch` (the results of each page), search ranking, favorites, the panel, and the launcher's views
 - `Beacon/Features/Applications/`: finding and indexing installed applications
 - `Beacon/Features/Calculator/`: arithmetic, currency conversion, and exchange rates
 - `Beacon/Features/Clipboard/`: recording texts and images, skipping private items, and saving the clipboard history encrypted (`ClipboardStore`) with a key from the keychain (`ClipboardKey`); after an update, the replaced version sends the key to the new one (`ClipboardKeyHandover`), because the keychain gives a key only to the version that added it. Tests must use `InMemoryClipboardKeychain`
-- `Beacon/Features/Terminal/`: the person's shell on the launcher's terminal page: its process in a pseudo-terminal, the parser and the screen that its output changes (`TerminalParser`, `TerminalScreen`), the visible and selected lines (`TerminalViewport`), the view that turns events into input (`TerminalScreenView`), and what draws the lines (`TerminalRenderer`); also the commands that the person saved to run them from the launcher; extensions must never reach any of it
+- `Beacon/Features/Terminal/`: the person's shell on the launcher's terminal page: its process in a pseudo-terminal, the parser, the screen that its output changes, and the grid of cells in it (`TerminalParser`, `TerminalScreen`, `TerminalGrid`), the visible and selected lines (`TerminalViewport`), the view that turns events into input (`TerminalScreenView`), and what draws the lines (`TerminalRenderer`); also the commands that the person saved to run them from the launcher; extensions must never reach any of it
 - `Beacon/Features/Extensions/`: extension manifests, installing from `dhkey/beacon-extensions`, the JavaScriptCore runtime with its host API, and the permissions that limit what extensions read and open
 - `Beacon/Features/Shortcuts/`: the global shortcut, its registration, and its recorder
 - `Beacon/Features/Appearance/`: the theme and its picker
@@ -33,7 +33,7 @@ The code is organized in vertical slices: everything a feature needs, from its l
 - `Beacon/Features/LoginItem/`: opening Beacon at login, which macOS stores and the person can also change in System Settings
 - `Beacon/Features/Setup/`: the questions on the first launch; until they are answered, `AppDelegate` starts neither the clipboard history nor the update checks
 - `Beacon/Features/Settings/`: the settings window, its layout, and the sections that belong to no single feature
-- `Beacon/Shared/`: the palette, font, and controls, `FloatingPanel`, which the launcher and the settings are shown in, and `Workspace`, which wraps `NSWorkspace`
+- `Beacon/Shared/`: the palette, font, and controls, `FloatingPanel`, which the launcher and the settings are shown in, `Workspace`, which wraps `NSWorkspace`, and `KeyCode` and other small helpers that several features use
 - `BeaconTests/`: unit tests using Swift Testing, in the same folders as the features; `Support/` has shared helpers
 - `BeaconUITests/`: UI test target
 - `.github/workflows/build-and-release.yml`: CI tests, builds, the Release Please pull request, and signing and publishing the release when that pull request is merged
@@ -42,7 +42,7 @@ The code is organized in vertical slices: everything a feature needs, from its l
 
 How the parts work together:
 
-- A feature describes what it offers as `LauncherResult`s. To add one, create its results in the feature's folder, add a `LauncherTarget` case for what running it does, and handle that case in `LauncherModel`. What else can be done with a result is a `ResultOption`, listed by ⌘K: create the options next to the results and return them from `LauncherModel.options(for:)`.
+- A feature describes what it offers as `LauncherResult`s. To add one, create its results in the feature's folder, add a `LauncherTarget` case for what running it does, and handle that case in `LauncherModel+Running.swift`; results for the home page also go into `LauncherSearch`. What else can be done with a result is a `ResultOption`, listed by ⌘K: create the options next to the results and return them from `LauncherModel.options(for:)`.
 - Types receive their dependencies in `init` and do not reach for other services themselves. Create new services in `AppDependencies`.
 - Tests build a launcher with `LauncherModel(defaults:…)` from `BeaconTests/Support` and replace only the services they are about. `WorkspaceSpy` records what would be opened.
 

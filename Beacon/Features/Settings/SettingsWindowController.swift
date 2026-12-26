@@ -18,9 +18,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         window.onEscape = view.model.goBack
 
         super.init(window: window)
-        let content = NSHostingController(rootView: view)
-        content.sizingOptions = .preferredContentSize
-        window.contentViewController = content
+        window.setContent(view)
         window.delegate = self
         window.onClose = { [weak self] in self?.onHide?() }
     }
@@ -32,10 +30,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     func show(settingsOfExtension extensionID: String? = nil) {
         guard let window else { return }
         openPage(ofExtension: extensionID)
-        if !window.isVisible {
-            window.layoutIfNeeded()
-            window.center()
-        }
+        window.centerIfHidden()
         window.makeKeyAndOrderFront(nil)
     }
 
@@ -78,8 +73,7 @@ private final class SettingsPanel: FloatingPanel {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
-        if modifiers == .command, event.charactersIgnoringModifiers == "w" {
+        if event.isCommandW {
             close()
             return true
         }
@@ -97,7 +91,7 @@ private final class SettingsPanel: FloatingPanel {
             super.sendEvent(event)
             return
         }
-        if event.keyCode == 53 {
+        if event.keyCode == KeyCode.escape {
             if onEscape?() != true { close() }
         } else if onKeyDown?(event, isEditingText) != true {
             super.sendEvent(event)

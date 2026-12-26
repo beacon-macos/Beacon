@@ -2,8 +2,9 @@ import Foundation
 import Testing
 @testable import Beacon
 
+@MainActor
 struct LauncherModelTests {
-    @Test @MainActor func removingDefaultFavoritePersistsAnEmptySelection() {
+    @Test func removingDefaultFavoritePersistsAnEmptySelection() {
         let defaults = isolatedDefaults(named: #function)
 
         let model = LauncherModel(defaults: defaults)
@@ -15,12 +16,12 @@ struct LauncherModelTests {
         #expect(restoredModel.favoriteIDs.isEmpty)
     }
 
-    @Test @MainActor func favoriteOrderAndDeduplicationArePreserved() {
-        let defaults = isolatedDefaults(named: #function)
-
-        defaults.set(
-            [LauncherResultID.applications, LauncherResultID.settings, LauncherResultID.applications, "missing"],
-            forKey: FavoritesStore.key
+    @Test func favoriteOrderAndDeduplicationArePreserved() {
+        let defaults = defaults(
+            named: #function,
+            favoriteIDs: [
+                LauncherResultID.applications, LauncherResultID.settings, LauncherResultID.applications, "missing"
+            ]
         )
 
         let model = LauncherModel(defaults: defaults)
@@ -29,11 +30,10 @@ struct LauncherModelTests {
         #expect(model.results.map(\.id) == [LauncherResultID.applications, LauncherResultID.settings])
     }
 
-    @Test @MainActor func selectedFavoriteCanBeReorderedAndRestored() {
-        let defaults = isolatedDefaults(named: #function)
-        defaults.set(
-            [LauncherResultID.settings, "missing", LauncherResultID.applications],
-            forKey: FavoritesStore.key
+    @Test func selectedFavoriteCanBeReorderedAndRestored() {
+        let defaults = defaults(
+            named: #function,
+            favoriteIDs: [LauncherResultID.settings, "missing", LauncherResultID.applications]
         )
 
         let model = LauncherModel(defaults: defaults)
@@ -49,11 +49,10 @@ struct LauncherModelTests {
         #expect(restoredModel.results.map(\.id) == model.results.map(\.id))
     }
 
-    @Test @MainActor func favoriteReorderingOnlyAppliesToTheDefaultFavoritesList() {
-        let defaults = isolatedDefaults(named: #function)
-        defaults.set(
-            [LauncherResultID.settings, LauncherResultID.applications],
-            forKey: FavoritesStore.key
+    @Test func favoriteReorderingOnlyAppliesToTheDefaultFavoritesList() {
+        let defaults = defaults(
+            named: #function,
+            favoriteIDs: [LauncherResultID.settings, LauncherResultID.applications]
         )
 
         let model = LauncherModel(defaults: defaults)
@@ -66,7 +65,7 @@ struct LauncherModelTests {
         #expect(model.favoriteIDs == [LauncherResultID.settings, LauncherResultID.applications])
     }
 
-    @Test @MainActor func searchedResultCanBeFavoritedAndRestored() {
+    @Test func searchedResultCanBeFavoritedAndRestored() {
         let defaults = isolatedDefaults(named: #function)
 
         let model = LauncherModel(defaults: defaults)
@@ -81,9 +80,8 @@ struct LauncherModelTests {
         #expect(restoredModel.results.map(\.id) == [LauncherResultID.settings, LauncherResultID.applications])
     }
 
-    @Test @MainActor func webSearchCannotBeFavorited() {
-        let defaults = isolatedDefaults(named: #function)
-        defaults.set([], forKey: FavoritesStore.key)
+    @Test func webSearchCannotBeFavorited() {
+        let defaults = defaults(named: #function, favoriteIDs: [])
 
         let model = LauncherModel(defaults: defaults)
         model.query = "a query with no matching command"
@@ -93,7 +91,7 @@ struct LauncherModelTests {
         #expect(model.favoriteIDs.isEmpty)
     }
 
-    @Test @MainActor func selectionIncludesSettingsButtonAndResetsForNewQueries() {
+    @Test func selectionIncludesSettingsButtonAndResetsForNewQueries() {
         let model = LauncherModel(defaults: isolatedDefaults(named: #function))
         model.query = "applications"
 
@@ -117,7 +115,7 @@ struct LauncherModelTests {
         #expect(model.results.first?.id == LauncherResultID.settings)
     }
 
-    @Test @MainActor func movingUpFromTheFirstResultSelectsTheSettingsButton() {
+    @Test func movingUpFromTheFirstResultSelectsTheSettingsButton() {
         let model = LauncherModel(defaults: isolatedDefaults(named: #function))
         model.query = "a"
         #expect(model.results.count > 1)
@@ -134,9 +132,8 @@ struct LauncherModelTests {
         #expect(model.selectedIndex == model.results.count - 1)
     }
 
-    @Test @MainActor func movingUpWithoutResultsSelectsTheSettingsButton() {
-        let defaults = isolatedDefaults(named: #function)
-        defaults.set([String](), forKey: FavoritesStore.key)
+    @Test func movingUpWithoutResultsSelectsTheSettingsButton() {
+        let defaults = defaults(named: #function, favoriteIDs: [])
         let model = LauncherModel(defaults: defaults)
         #expect(model.results.isEmpty)
 
@@ -144,7 +141,7 @@ struct LauncherModelTests {
         #expect(model.isSettingsButtonSelected)
     }
 
-    @Test @MainActor func rewritingTheSameQueryKeepsTheSelection() {
+    @Test func rewritingTheSameQueryKeepsTheSelection() {
         let model = LauncherModel(defaults: isolatedDefaults(named: #function))
         model.query = "a"
         #expect(model.results.count > 1)
@@ -157,7 +154,7 @@ struct LauncherModelTests {
         #expect(model.selectedIndex == 0)
     }
 
-    @Test @MainActor func runningSelectedSettingsButtonDismissesLauncherAndOpensSettings() {
+    @Test func runningSelectedSettingsButtonDismissesLauncherAndOpensSettings() {
         let model = LauncherModel(defaults: isolatedDefaults(named: #function))
         var dismissalCount = 0
         var settingsOpenCount = 0
@@ -174,7 +171,7 @@ struct LauncherModelTests {
         #expect(settingsOpenCount == 1)
     }
 
-    @Test @MainActor func runningSettingsDismissesLauncherAndOpensSettings() {
+    @Test func runningSettingsDismissesLauncherAndOpensSettings() {
         let model = LauncherModel(defaults: isolatedDefaults(named: #function))
         var dismissalCount = 0
         var settingsOpenCount = 0
@@ -187,7 +184,7 @@ struct LauncherModelTests {
         #expect(settingsOpenCount == 1)
     }
 
-    @Test @MainActor func webSearchOpensInTheBrowser() {
+    @Test func webSearchOpensInTheBrowser() {
         let workspace = WorkspaceSpy()
         let model = LauncherModel(defaults: isolatedDefaults(named: #function), workspace: workspace)
         model.query = "zebra crossing"
@@ -195,5 +192,13 @@ struct LauncherModelTests {
 
         model.runSelected()
         #expect(workspace.openedURLs == [URL(string: "https://www.google.com/search?q=zebra%20crossing")!])
+    }
+
+    // MARK: - Helpers
+
+    private func defaults(named name: String, favoriteIDs: [String]) -> UserDefaults {
+        let defaults = isolatedDefaults(named: name)
+        defaults.set(favoriteIDs, forKey: FavoritesStore.key)
+        return defaults
     }
 }

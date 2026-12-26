@@ -42,6 +42,14 @@ struct ShortcutTests {
         #expect(restored.shortcut.keyCapComponents == ["⌘", "⌘"])
     }
 
+    @Test func modifiersAreShownInTheOrderOfMacOS() {
+        let shortcut = Beacon.KeyboardShortcut(
+            keyCode: UInt32(kVK_F5),
+            modifiers: UInt32(cmdKey | shiftKey | optionKey | controlKey)
+        )
+        #expect(shortcut.keyCapComponents == ["⌃", "⌥", "⇧", "⌘", "F5"])
+    }
+
     @Test func menuShowsTheChosenKeyCombination() {
         let optionSpace = Beacon.KeyboardShortcut.default.menuShortcut
         #expect(optionSpace?.key == .space)
@@ -55,8 +63,8 @@ struct ShortcutTests {
         #expect(functionKey?.modifiers == [.control, .shift, .command])
     }
 
-    @Test(arguments: Beacon.KeyboardShortcut.DoubleTapModifier.allCases)
-    func menuHasNoKeyEquivalentForDoubleTap(_ modifier: Beacon.KeyboardShortcut.DoubleTapModifier) {
+    @Test(arguments: Beacon.KeyboardShortcut.Modifier.allCases)
+    func menuHasNoKeyEquivalentForDoubleTap(_ modifier: Beacon.KeyboardShortcut.Modifier) {
         #expect(Beacon.KeyboardShortcut.doubleTap(modifier).menuShortcut == nil)
     }
 }

@@ -16,7 +16,9 @@ extension LauncherResult {
 
 enum ApplicationResults {
     static func options(for url: URL) -> [ResultOption] {
-        ResultOption.options(for: url) + (canMoveToTrash(url) ? [
+        let options = ResultOption.options(for: url)
+        guard canMoveToTrash(url) else { return options }
+        return options + [
             ResultOption(
                 title: "Move to Trash",
                 symbolName: "trash",
@@ -24,7 +26,7 @@ enum ApplicationResults {
                 confirmationTitle: "Confirm Move to Trash",
                 action: .moveToTrash(url)
             )
-        ] : [])
+        ]
     }
 
     /// macOS protects its own applications, including Safari, which is only a link in `/Applications`.

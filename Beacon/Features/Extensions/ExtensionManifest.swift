@@ -56,16 +56,27 @@ nonisolated struct ExtensionManifest: Codable, Hashable, Sendable {
               main.hasSuffix(".js") else {
             throw ExtensionError.invalidManifest("“\(main)” is not a valid script file name.")
         }
+        try validateCommands()
+        try validateSettings()
+        try permissions?.validate()
+    }
+
+    private func validateCommands() throws {
         guard !commands.isEmpty else {
             throw ExtensionError.invalidManifest("The extension does not declare any commands.")
         }
         for command in commands where !Self.isValidIdentifier(command.id) {
             throw ExtensionError.invalidManifest("“\(command.id)” is not a valid command identifier.")
         }
-        for case let (command, delay?) in commands.map({ ($0, $0.liveDelay) })
-        where command.live != true || !(0.3...5).contains(delay) {
-            throw ExtensionError.invalidManifest("The delay of “\(command.id)” is not valid.")
+        for command in commands {
+            guard let delay = command.liveDelay else { continue }
+            guard command.live == true, (0.3...5).contains(delay) else {
+                throw ExtensionError.invalidManifest("The delay of “\(command.id)” is not valid.")
+            }
         }
+    }
+
+    private func validateSettings() throws {
         let settings = settings ?? []
         guard settings.count <= 10,
               settings.allSatisfy({ Self.isValidIdentifier($0.id) }),
@@ -73,10 +84,12 @@ nonisolated struct ExtensionManifest: Codable, Hashable, Sendable {
               settings.allSatisfy({ ($0.type == .secret) == ($0.header.map(Self.isValidHeader) ?? false) }) else {
             throw ExtensionError.invalidManifest("The settings are not valid.")
         }
-        guard settings.contains(where: { $0.type == .url }) == !settings.isEmpty, settings.isEmpty != (permissions?.send ?? false) else {
+        let hasSettings = !settings.isEmpty
+        let hasAddress = settings.contains { $0.type == .url }
+        let maySend = permissions?.send ?? false
+        guard hasAddress == hasSettings, maySend == hasSettings else {
             throw ExtensionError.invalidManifest("Settings need an address and the permission to send data, and the permission needs settings.")
         }
-        try permissions?.validate()
     }
 
     private static func isValidHeader(_ name: String) -> Bool {
@@ -118,6 +131,7 @@ nonisolated struct InstalledExtension: Hashable, Identifiable, Sendable {
 
     var id: String { manifest.id }
     var settings: [ExtensionManifest.Setting] { manifest.settings ?? [] }
+    var permissions: ExtensionPermissions { manifest.permissions ?? ExtensionPermissions() }
     var hasLiveCommands: Bool { manifest.commands.contains { $0.live == true } }
     var hasSettingsPage: Bool { !settings.isEmpty || hasLiveCommands }
     var scriptURL: URL { directory.appending(path: manifest.main) }

@@ -88,22 +88,23 @@ final class TerminalScreenNSView: NSView {
     // MARK: - Input
 
     override func keyDown(with event: NSEvent) {
-        if markedText.isEmpty {
-            if onLauncherKey?(event) == true || scrolls(with: event) { return }
-            guard !event.modifierFlags.contains(.command) else {
-                super.keyDown(with: event)
-                return
-            }
-            // Repeated keys skip the text input too, because macOS would offer accents for a held one.
-            guard event.isText, !event.isARepeat else {
-                let input = TerminalKeys.input(for: event, usesApplicationCursorKeys: screen.usesApplicationCursorKeys)
-                if let input {
-                    send(input)
-                }
-                return
-            }
+        guard markedText.isEmpty else {
+            interpretKeyEvents([event])
+            return
         }
-        interpretKeyEvents([event])
+        if onLauncherKey?(event) == true || performScrollKey(event) { return }
+        guard !event.modifierFlags.contains(.command) else {
+            super.keyDown(with: event)
+            return
+        }
+        // Repeated keys skip the text input too, because macOS would offer accents for a held one.
+        if event.isText, !event.isARepeat {
+            interpretKeyEvents([event])
+        } else if let input = TerminalKeys.input(
+            for: event, usesApplicationCursorKeys: screen.usesApplicationCursorKeys
+        ) {
+            send(input)
+        }
     }
 
     private func send(_ input: String) {
@@ -127,7 +128,7 @@ final class TerminalScreenNSView: NSView {
     // MARK: - Scrolling
 
     /// ⇧ with Page Up or Page Down scrolls here, because the shell gets these keys without it.
-    private func scrolls(with event: NSEvent) -> Bool {
+    private func performScrollKey(_ event: NSEvent) -> Bool {
         guard !screen.isAlternate, event.modifierFlags.contains(.shift) else { return false }
         switch event.specialKey {
         case .pageUp: viewport.scroll(by: 1 - screen.size.rows)
@@ -139,17 +140,18 @@ final class TerminalScreenNSView: NSView {
 
     /// Programs with a screen of their own scroll with the arrow keys.
     override func scrollWheel(with event: NSEvent) {
-        scrollDistance += event.hasPreciseScrollingDeltas
-            ? event.scrollingDeltaY
-            : event.scrollingDeltaY * TerminalMetrics.cellSize.height
-        let lineCount = Int(scrollDistance / TerminalMetrics.cellSize.height)
+        let lineHeight = TerminalMetrics.cellSize.height
+        scrollDistance += event.hasPreciseScrollingDeltas ? event.scrollingDeltaY : event.scrollingDeltaY * lineHeight
+        let lineCount = Int(scrollDistance / lineHeight)
         guard lineCount != 0 else { return }
-        scrollDistance -= CGFloat(lineCount) * TerminalMetrics.cellSize.height
+        scrollDistance -= CGFloat(lineCount) * lineHeight
         guard screen.isAlternate else {
             viewport.scroll(by: -lineCount)
             return
         }
-        let key = (screen.usesApplicationCursorKeys ? "\u{1B}O" : "\u{1B}[") + (lineCount > 0 ? "A" : "B")
+        guard let key = TerminalKeys.input(
+            for: lineCount > 0 ? .upArrow : .downArrow, usesApplicationCursorKeys: screen.usesApplicationCursorKeys
+        ) else { return }
         send(String(repeating: key, count: abs(lineCount)))
     }
 
@@ -187,11 +189,10 @@ final class TerminalScreenNSView: NSView {
         let point = convert(event.locationInWindow, from: nil)
         let cell = TerminalMetrics.cellSize
         return viewport.position(
-            row: Int(((point.y - TerminalMetrics.inset / 2) / cell.height).rounded(.down)),
-            column: Int(((point.x - TerminalMetrics.inset) / cell.width).rounded(rule))
+            row: Int(((point.y - TerminalMetrics.verticalInset) / cell.height).rounded(.down)),
+            column: Int(((point.x - TerminalMetrics.horizontalInset) / cell.width).rounded(rule))
         )
     }
-
 }
 
 // MARK: - Text input

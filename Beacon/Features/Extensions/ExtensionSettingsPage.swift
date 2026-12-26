@@ -80,23 +80,24 @@ struct ExtensionSettingsPage: View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsRow(title: setting.title, detail: detail(of: setting), scheme: scheme) {
                 if model.savedValue(of: setting.id) != nil {
-                    Button("Remove") { model.activate(.removeExtensionSetting(id: setting.id)) }
-                        .buttonStyle(BeaconButtonStyle(scheme: scheme))
-                        .accessibilityIdentifier("removeExtensionSettingButton")
-                        .settingsControl(.removeExtensionSetting(id: setting.id), in: model)
+                    button("Remove", identifier: "removeExtensionSettingButton", for: .removeExtensionSetting(id: setting.id))
                 }
             }
             HStack(spacing: 10) {
                 field(for: setting)
-                Button("Save") { model.activate(.saveExtensionSetting(id: setting.id)) }
-                    .buttonStyle(BeaconButtonStyle(scheme: scheme))
-                    .accessibilityIdentifier("saveExtensionSettingButton")
-                    .settingsControl(.saveExtensionSetting(id: setting.id), in: model)
+                button("Save", identifier: "saveExtensionSettingButton", for: .saveExtensionSetting(id: setting.id))
             }
             error(of: setting.id)
         }
         // Keeps the outline of a selected control inside the scroll view.
         .padding(.bottom, 4)
+    }
+
+    private func button(_ title: String, identifier: String, for control: SettingsControl) -> some View {
+        Button(title) { model.activate(control) }
+            .buttonStyle(BeaconButtonStyle(scheme: scheme))
+            .accessibilityIdentifier(identifier)
+            .settingsControl(control, in: model)
     }
 
     private func detail(of setting: ExtensionManifest.Setting) -> String {

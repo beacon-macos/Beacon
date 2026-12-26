@@ -2,6 +2,8 @@ import Foundation
 
 /// Lines have numbers that stay the same while they scroll, so a selection or a scroll position can refer to them.
 nonisolated struct TerminalScreen: Equatable, Sendable {
+    private typealias ControlByte = TerminalParser.ControlByte
+
     struct Cell: Equatable, Sendable {
         var character: Character = " "
         var style = Style()
@@ -21,17 +23,42 @@ nonisolated struct TerminalScreen: Equatable, Sendable {
         var usesLineDrawing = false
     }
 
-    static let maximumScrollbackCount = 5_000
-    private static let tabWidth = 8
+    private struct MainScreen: Equatable {
+        let grid: TerminalGrid
+        let cursor: SavedCursor
+    }
 
-    let size: TerminalSize
-    private(set) var rows: [[Cell]]
+    private enum PrivateMode: Int {
+        case applicationCursorKeys = 1
+        case origin = 6
+        case lineWrapping = 7
+        case visibleCursor = 25
+        case alternateScreen = 47
+        case clearedAlternateScreen = 1047
+        case savedCursor = 1048
+        case alternateScreenAndSavedCursor = 1049
+        case bracketedPaste = 2004
+    }
+
+    private enum EraseExtent: Int {
+        case fromCursor = 0
+        case toCursor = 1
+        case everything = 2
+        case scrollback = 3
+    }
+
+    static let maximumScrollbackCount = 5_000
+    /// Removing many lines at once is much faster than removing one at a time.
+    private static let scrollbackTrimCount = 500
+    private static let tabWidth = 8
+    private static let insertMode = 4
+
+    private var grid: TerminalGrid
     private(set) var scrollback: [[Cell]] = []
     private(set) var firstRowNumber = 0
     /// Its row counts from the top of the screen.
     private(set) var cursor = Position()
     private(set) var isCursorVisible = true
-    private(set) var isAlternate = false
     private(set) var usesApplicationCursorKeys = false
     private(set) var bracketsPastedText = false
 
@@ -44,64 +71,26 @@ nonisolated struct TerminalScreen: Equatable, Sendable {
     private var usesOriginMode = false
     private var usesLineDrawing = false
     private var savedCursor = SavedCursor()
-    private var mainRows: [[Cell]] = []
-    private var mainCursor = SavedCursor()
+    private var mainScreen: MainScreen?
     private var lastCharacter: Character = " "
     private var reply = Data()
     private var parser = TerminalParser()
 
     init(size: TerminalSize) {
-        self.size = size
+        grid = TerminalGrid(size: size)
         scrollBottom = size.rows - 1
-        rows = Array(repeating: Array(repeating: Cell(), count: size.columns), count: size.rows)
     }
 
-    var lines: [String] {
-        rows.map { Self.text(of: $0[...], keepsTrailingSpaces: false) }
+    var size: TerminalSize {
+        grid.size
     }
 
-    var firstLineNumber: Int {
-        isAlternate ? firstRowNumber : firstRowNumber - scrollback.count
+    var rows: [[Cell]] {
+        grid.rows
     }
 
-    var cursorLinePosition: Position {
-        Position(row: firstRowNumber + cursor.row, column: cursor.column)
-    }
-
-    func cells(ofLine number: Int) -> [Cell] {
-        if number >= firstRowNumber {
-            return number < firstRowNumber + size.rows ? rows[number - firstRowNumber] : []
-        }
-        let index = number - (firstRowNumber - scrollback.count)
-        return scrollback.indices.contains(index) ? scrollback[index] : []
-    }
-
-    func text(from start: Position, to end: Position) -> String {
-        guard start.row <= end.row, end.row >= firstLineNumber else { return "" }
-        var text = ""
-        for number in max(start.row, firstLineNumber)...end.row {
-            let cells = cells(ofLine: number)
-            let first = number == start.row ? min(start.column, cells.count) : 0
-            let last = number == end.row ? min(end.column, cells.count) : cells.count
-            let isWrapped = cells.last?.isWrapped == true && number != end.row
-            text += Self.text(of: cells[first..<max(first, last)], keepsTrailingSpaces: isWrapped)
-            if number != end.row, !isWrapped {
-                text += "\n"
-            }
-        }
-        return text
-    }
-
-    private static func text(of cells: ArraySlice<Cell>, keepsTrailingSpaces: Bool) -> String {
-        var end = cells.endIndex
-        while !keepsTrailingSpaces, end > cells.startIndex, cells[end - 1].character == " " {
-            end -= 1
-        }
-        var text = ""
-        for index in cells.startIndex..<end where !cells[index].isCovered {
-            text.append(cells[index].character)
-        }
-        return text
+    var isAlternate: Bool {
+        mainScreen != nil
     }
 
     mutating func clearScrollback() {
@@ -145,16 +134,14 @@ nonisolated extension TerminalScreen {
 
     private mutating func performControl(_ byte: UInt8) {
         switch byte {
-        case 0x08: // Backspace
-            cursor.column = max(cursor.column - 1, 0)
-            isWrapPending = false
-        case 0x09: // Tab
+        case ControlByte.backspace:
+            moveTo(column: cursor.column - 1)
+        case ControlByte.tab:
             moveToNextTabStop()
-        case 0x0A...0x0C: // Line feed, and two others that work like it
+        case ControlByte.lineFeed, ControlByte.verticalTab, ControlByte.formFeed:
             lineFeed()
-        case 0x0D: // Return
-            cursor.column = 0
-            isWrapPending = false
+        case ControlByte.carriageReturn:
+            moveTo(column: 0)
         default:
             break
         }
@@ -169,7 +156,7 @@ nonisolated extension TerminalScreen {
         case ("(", _): // Choose letters or line drawing characters
             usesLineDrawing = final == "0"
         case ("#", "8"): // Fill the screen to test it
-            rows = Array(repeating: Array(repeating: Cell(character: "E"), count: size.columns), count: size.rows)
+            grid = TerminalGrid(size: size, filledWith: Cell(character: "E"))
         case (nil, "7"): // Save the cursor
             savedCursor = currentCursor
         case (nil, "8"): // Restore the cursor
@@ -177,15 +164,10 @@ nonisolated extension TerminalScreen {
         case (nil, "D"): // Move down and scroll if necessary
             lineFeed()
         case (nil, "E"): // Next line
-            cursor.column = 0
+            moveTo(column: 0)
             lineFeed()
         case (nil, "M"): // Move up and scroll if necessary
-            isWrapPending = false
-            if cursor.row == scrollTop {
-                scrollDown(from: scrollTop, by: 1)
-            } else {
-                cursor.row = max(cursor.row - 1, 0)
-            }
+            reverseLineFeed()
         case (nil, "c"): // Reset
             reset()
         default:
@@ -201,7 +183,7 @@ nonisolated extension TerminalScreen {
             softReset()
         case ("?", "", "h"), ("?", "", "l"): // Turn private modes on or off
             for value in sequence.values {
-                setPrivateMode(value.first ?? 0, isOn: sequence.final == "h")
+                setPrivateMode(PrivateMode(rawValue: value.first ?? 0), isOn: sequence.final == "h")
             }
         case ("?", "", "J"), ("?", "", "K"): // Erase, except for protected cells, which are not supported
             performStandard(sequence)
@@ -238,23 +220,23 @@ nonisolated extension TerminalScreen {
         case "u": restore(savedCursor)
 
         // Changing cells
-        case "@": shiftCells(by: count)
-        case "P": shiftCells(by: -count)
-        case "X": erase(row: cursor.row, from: cursor.column, to: cursor.column + count)
-        case "J": eraseDisplay(sequence.value(0))
-        case "K": eraseLine(sequence.value(0))
+        case "@": insertCells(count)
+        case "P": deleteCells(count)
+        case "X": eraseCells(cursor.column..<cursor.column + count)
+        case "J": eraseDisplay(EraseExtent(rawValue: sequence.value(0)))
+        case "K": eraseLine(EraseExtent(rawValue: sequence.value(0)))
         case "b": repeatLastCharacter(count: count)
 
         // Inserting, deleting, and scrolling lines
-        case "L": shiftLines(by: count)
-        case "M": shiftLines(by: -count)
+        case "L": insertLines(count)
+        case "M": deleteLines(count)
         case "S": scrollUp(from: scrollTop, by: count, savesLines: true)
         case "T": scrollDown(from: scrollTop, by: count)
         case "r": setScrollingRegion(top: count, bottom: sequence.value(1))
 
         // Modes, styles, and questions
         case "h", "l":
-            if sequence.values.contains([4]) { insertsCharacters = sequence.final == "h" }
+            if sequence.values.contains([Self.insertMode]) { insertsCharacters = sequence.final == "h" }
         case "m": style.apply(sequence.values)
         case "c": answer("\u{1B}[?1;2c")
         case "n": reportStatus(sequence.value(0))
@@ -282,35 +264,33 @@ nonisolated extension TerminalScreen {
 // MARK: - Modes
 
 nonisolated extension TerminalScreen {
-    private mutating func setPrivateMode(_ mode: Int, isOn: Bool) {
+    private mutating func setPrivateMode(_ mode: PrivateMode?, isOn: Bool) {
         switch mode {
-        case 1: usesApplicationCursorKeys = isOn
+        case .applicationCursorKeys: usesApplicationCursorKeys = isOn
         // Rows count from the top of the scrolling region.
-        case 6:
+        case .origin:
             usesOriginMode = isOn
             moveTo(row: 0, column: 0)
-        case 7: wrapsLines = isOn
-        case 25: isCursorVisible = isOn
+        case .lineWrapping: wrapsLines = isOn
+        case .visibleCursor: isCursorVisible = isOn
         // Three generations of the same mode. Here, each of them clears the screen and saves the cursor.
-        case 47, 1047, 1049: setAlternate(isOn)
-        case 1048:
+        case .alternateScreen, .clearedAlternateScreen, .alternateScreenAndSavedCursor: setAlternate(isOn)
+        case .savedCursor:
             if isOn { savedCursor = currentCursor } else { restore(savedCursor) }
-        case 2004: bracketsPastedText = isOn
-        default: break
+        case .bracketedPaste: bracketsPastedText = isOn
+        case nil: break
         }
     }
 
     private mutating func setAlternate(_ isOn: Bool) {
         guard isOn != isAlternate else { return }
-        isAlternate = isOn
-        if isOn {
-            mainRows = rows
-            mainCursor = currentCursor
-            rows = Array(repeating: blankRow, count: size.rows)
+        if let mainScreen {
+            grid = mainScreen.grid
+            restore(mainScreen.cursor)
+            self.mainScreen = nil
         } else {
-            rows = mainRows
-            mainRows = []
-            restore(mainCursor)
+            mainScreen = MainScreen(grid: grid, cursor: currentCursor)
+            grid = TerminalGrid(size: size, filledWith: blank)
         }
     }
 
@@ -355,14 +335,10 @@ nonisolated extension TerminalScreen {
         return cell
     }
 
-    private var blankRow: [Cell] {
-        Array(repeating: blank, count: size.columns)
-    }
-
     private mutating func put(_ character: Character, width: Int) {
         if isWrapPending || cursor.column + width > size.columns {
             if wrapsLines {
-                rows[cursor.row][size.columns - 1].isWrapped = true
+                grid.markAsWrapped(row: cursor.row)
                 cursor.column = 0
                 lineFeed()
             } else {
@@ -371,14 +347,9 @@ nonisolated extension TerminalScreen {
             isWrapPending = false
         }
         if insertsCharacters {
-            shiftCells(by: width)
+            insertCells(width)
         }
-        uncover(row: cursor.row, column: cursor.column)
-        uncover(row: cursor.row, column: cursor.column + width)
-        rows[cursor.row][cursor.column] = Cell(character: character, style: style)
-        if width == 2 {
-            rows[cursor.row][cursor.column + 1] = Cell(character: " ", style: style, isCovered: true)
-        }
+        grid.put(character, width: width, style: style, at: cursor)
         lastCharacter = character
         cursor.column += width
         if cursor.column >= size.columns {
@@ -396,19 +367,9 @@ nonisolated extension TerminalScreen {
     }
 
     private mutating func combine(_ scalar: Unicode.Scalar) {
-        var column = isWrapPending ? cursor.column : cursor.column - 1
+        let column = isWrapPending ? cursor.column : cursor.column - 1
         guard column >= 0 else { return }
-        if rows[cursor.row][column].isCovered, column > 0 { column -= 1 }
-        let combined = String(rows[cursor.row][column].character) + String(Character(scalar))
-        if combined.count == 1 {
-            rows[cursor.row][column].character = Character(combined)
-        }
-    }
-
-    private mutating func uncover(row: Int, column: Int) {
-        guard column > 0, column < size.columns, rows[row][column].isCovered else { return }
-        rows[row][column - 1].character = " "
-        rows[row][column].isCovered = false
+        grid.combine(scalar, at: Position(row: cursor.row, column: column))
     }
 
     private mutating func lineFeed() {
@@ -420,13 +381,21 @@ nonisolated extension TerminalScreen {
         }
     }
 
+    private mutating func reverseLineFeed() {
+        isWrapPending = false
+        if cursor.row == scrollTop {
+            scrollDown(from: scrollTop, by: 1)
+        } else {
+            cursor.row = max(cursor.row - 1, 0)
+        }
+    }
+
     private mutating func scrollUp(from top: Int, by count: Int, savesLines: Bool = false) {
         for _ in 0..<min(count, scrollBottom - top + 1) {
-            let row = rows.remove(at: top)
+            let row = grid.scrollUp(top...scrollBottom, filledWith: blank)
             if savesLines, top == 0, !isAlternate {
                 addToScrollback(row)
             }
-            rows.insert(blankRow, at: scrollBottom)
         }
     }
 
@@ -434,26 +403,26 @@ nonisolated extension TerminalScreen {
         let end = (row.lastIndex { $0 != Cell() } ?? -1) + 1
         scrollback.append(Array(row[..<end]))
         firstRowNumber += 1
-        // Removing many lines at once is much faster than removing one at a time.
-        if scrollback.count > Self.maximumScrollbackCount + 500 {
+        if scrollback.count > Self.maximumScrollbackCount + Self.scrollbackTrimCount {
             scrollback.removeFirst(scrollback.count - Self.maximumScrollbackCount)
         }
     }
 
     private mutating func scrollDown(from top: Int, by count: Int) {
         for _ in 0..<min(count, scrollBottom - top + 1) {
-            rows.remove(at: scrollBottom)
-            rows.insert(blankRow, at: top)
+            grid.scrollDown(top...scrollBottom, filledWith: blank)
         }
     }
 
-    private mutating func shiftLines(by count: Int) {
+    private mutating func insertLines(_ count: Int) {
         guard (scrollTop...scrollBottom).contains(cursor.row) else { return }
-        if count > 0 {
-            scrollDown(from: cursor.row, by: count)
-        } else {
-            scrollUp(from: cursor.row, by: -count)
-        }
+        scrollDown(from: cursor.row, by: count)
+        moveTo(column: 0)
+    }
+
+    private mutating func deleteLines(_ count: Int) {
+        guard (scrollTop...scrollBottom).contains(cursor.row) else { return }
+        scrollUp(from: cursor.row, by: count)
         moveTo(column: 0)
     }
 
@@ -482,56 +451,44 @@ nonisolated extension TerminalScreen {
         cursor.row = min(max(cursor.row + offset, top), bottom)
     }
 
-    private mutating func shiftCells(by count: Int) {
+    private mutating func insertCells(_ count: Int) {
         isWrapPending = false
-        let length = min(abs(count), size.columns - cursor.column)
-        let blanks = Array(repeating: blank, count: length)
-        uncover(row: cursor.row, column: cursor.column)
-        if count > 0 {
-            rows[cursor.row].removeLast(length)
-            rows[cursor.row].insert(contentsOf: blanks, at: cursor.column)
-        } else {
-            uncover(row: cursor.row, column: cursor.column + length)
-            rows[cursor.row].removeSubrange(cursor.column..<cursor.column + length)
-            rows[cursor.row] += blanks
+        grid.insertCells(count, at: cursor, filledWith: blank)
+    }
+
+    private mutating func deleteCells(_ count: Int) {
+        isWrapPending = false
+        grid.deleteCells(count, at: cursor, filledWith: blank)
+    }
+
+    private mutating func eraseCells(_ columns: Range<Int>) {
+        isWrapPending = false
+        grid.erase(columns, inRow: cursor.row, with: blank)
+    }
+
+    private mutating func eraseLine(_ extent: EraseExtent?) {
+        switch extent {
+        case .fromCursor: eraseCells(cursor.column..<size.columns)
+        case .toCursor: eraseCells(0..<cursor.column + 1)
+        case .everything: eraseCells(0..<size.columns)
+        case .scrollback, nil: break
         }
     }
 
-    private mutating func eraseDisplay(_ mode: Int) {
-        switch mode {
-        case 0: // From the cursor on
-            eraseLine(0)
-            for row in cursor.row + 1..<size.rows { rows[row] = blankRow }
-        case 1: // Up to the cursor
-            for row in 0..<cursor.row { rows[row] = blankRow }
-            eraseLine(1)
-        case 2: // Everything
-            rows = Array(repeating: blankRow, count: size.rows)
-        case 3: // What has scrolled off the screen
+    private mutating func eraseDisplay(_ extent: EraseExtent?) {
+        switch extent {
+        case .fromCursor:
+            eraseLine(.fromCursor)
+            grid.eraseRows(cursor.row + 1..<size.rows, with: blank)
+        case .toCursor:
+            grid.eraseRows(0..<cursor.row, with: blank)
+            eraseLine(.toCursor)
+        case .everything:
+            grid.eraseRows(0..<size.rows, with: blank)
+        case .scrollback:
             clearScrollback()
-        default:
+        case nil:
             break
-        }
-    }
-
-    /// The modes are the same as for the display.
-    private mutating func eraseLine(_ mode: Int) {
-        switch mode {
-        case 0: erase(row: cursor.row, from: cursor.column, to: size.columns)
-        case 1: erase(row: cursor.row, from: 0, to: cursor.column + 1)
-        case 2: erase(row: cursor.row, from: 0, to: size.columns)
-        default: break
-        }
-    }
-
-    private mutating func erase(row: Int, from start: Int, to end: Int) {
-        isWrapPending = false
-        let end = min(end, size.columns)
-        guard start < end else { return }
-        uncover(row: row, column: start)
-        uncover(row: row, column: end)
-        for column in start..<end {
-            rows[row][column] = blank
         }
     }
 }

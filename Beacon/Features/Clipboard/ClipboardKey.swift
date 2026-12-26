@@ -21,7 +21,7 @@ nonisolated final class ClipboardKey: Sendable {
     func load() throws -> SymmetricKey? {
         try saved.withLock { saved in
             if let saved { return saved.key }
-            guard let id = try? String(contentsOf: idURL, encoding: .utf8),
+            guard let id = readID(),
                   let data = try keychain.key(withID: id) else { return nil }
             let key = SymmetricKey(data: data)
             saved = Saved(id: id, key: key)
@@ -35,7 +35,7 @@ nonisolated final class ClipboardKey: Sendable {
             let id = UUID().uuidString
             try keychain.add(key.withUnsafeBytes { Data($0) }, withID: id)
             do {
-                try Data(id.utf8).write(to: idURL, options: .atomic)
+                try writeID(id)
             } catch {
                 keychain.remove(id: id)
                 throw error
@@ -47,7 +47,7 @@ nonisolated final class ClipboardKey: Sendable {
 
     func remove() {
         saved.withLock { saved in
-            if let id = saved?.id ?? (try? String(contentsOf: idURL, encoding: .utf8)) {
+            if let id = saved?.id ?? readID() {
                 keychain.remove(id: id)
             }
             saved = nil
@@ -58,9 +58,17 @@ nonisolated final class ClipboardKey: Sendable {
         try saved.withLock { saved in
             guard let previous = saved else { return }
             let id = try add(previous.key.withUnsafeBytes { Data($0) })
-            try Data(id.utf8).write(to: idURL, options: .atomic)
+            try writeID(id)
             saved = Saved(id: id, key: previous.key)
             keychain.remove(id: previous.id)
         }
+    }
+
+    private func readID() -> String? {
+        try? String(contentsOf: idURL, encoding: .utf8)
+    }
+
+    private func writeID(_ id: String) throws {
+        try Data(id.utf8).write(to: idURL, options: .atomic)
     }
 }

@@ -16,7 +16,7 @@ final class LauncherPanelController: NSWindowController, NSWindowDelegate {
         self.model = model
         self.appearance = appearance
 
-        let panel = FloatingPanel(contentRect: NSRect(x: 0, y: 0, width: 720, height: 500))
+        let panel = FloatingPanel(contentRect: NSRect(origin: .zero, size: LauncherView.size))
         panel.isMovableByWindowBackground = true
         panel.backgroundColor = .clear
         panel.isOpaque = false

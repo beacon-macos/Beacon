@@ -78,31 +78,31 @@ struct SetupModelTests {
         defer { fixture.cleanUp() }
         let setup = fixture.dependencies.setup
 
-        #expect(press(36, in: setup))
+        #expect(press(KeyCode.return, in: setup))
         #expect(setup.keepsClipboardHistory)
-        press(36, isRepeat: true, in: setup)
+        press(KeyCode.return, isRepeat: true, in: setup)
         #expect(setup.keepsClipboardHistory)
 
-        press(126, in: setup)
+        press(KeyCode.upArrow, in: setup)
         #expect(setup.selectedControl == .clipboardHistory)
-        press(125, in: setup)
-        press(36, in: setup)
+        press(KeyCode.downArrow, in: setup)
+        press(KeyCode.return, in: setup)
         #expect(setup.installsUpdatesAutomatically)
 
-        press(125, in: setup)
-        press(36, in: setup)
+        press(KeyCode.downArrow, in: setup)
+        press(KeyCode.return, in: setup)
         #expect(setup.opensAtLogin)
 
-        press(125, in: setup)
-        press(125, in: setup)
+        press(KeyCode.downArrow, in: setup)
+        press(KeyCode.downArrow, in: setup)
         #expect(setup.selectedControl == .finish)
         #expect(setup.isNeeded)
-        press(36, in: setup)
+        press(KeyCode.return, in: setup)
         #expect(!setup.isNeeded)
     }
 
     @Test func escapeAndCommandWFinishWithTheShownAnswers() throws {
-        let keys: [(UInt16, String, NSEvent.ModifierFlags)] = [(53, "\u{1b}", []), (13, "w", .command)]
+        let keys: [(UInt16, String, NSEvent.ModifierFlags)] = [(KeyCode.escape, "\u{1b}", []), (13, "w", .command)]
         for (keyCode, characters, modifiers) in keys {
             let fixture = try Fixture(named: "\(#function)-\(keyCode)")
             defer { fixture.cleanUp() }
@@ -118,9 +118,9 @@ struct SetupModelTests {
     @Test func otherKeysAreLeftToMacOS() throws {
         let fixture = try Fixture(named: #function)
         defer { fixture.cleanUp() }
-        #expect(!press(48, in: fixture.dependencies.setup))
+        #expect(!press(KeyCode.tab, in: fixture.dependencies.setup))
         #expect(!press(49, in: fixture.dependencies.setup))
-        #expect(!press(36, modifiers: .command, in: fixture.dependencies.setup))
+        #expect(!press(KeyCode.return, modifiers: .command, in: fixture.dependencies.setup))
     }
 
     @discardableResult

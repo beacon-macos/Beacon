@@ -7,12 +7,12 @@ struct TerminalViewportTests {
     private var viewport: TerminalViewport
 
     init() {
-        screen.append(Data((1...9).map { "line \($0)\r\n" }.joined().utf8))
+        screen.write((1...9).map { "line \($0)\r\n" }.joined())
         viewport = TerminalViewport(screen: screen)
     }
 
     private mutating func write(_ text: String) {
-        screen.append(Data(text.utf8))
+        screen.write(text)
         viewport.update(to: screen)
     }
 

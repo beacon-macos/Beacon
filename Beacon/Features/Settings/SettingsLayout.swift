@@ -27,14 +27,17 @@ struct SettingsRow<Control: View>: View {
 
 extension View {
     func settingsControl(_ control: SettingsControl, in model: SettingsModel) -> some View {
-        let isSelected = model.selectedControl == control
-        return disabled(!model.isEnabled(control))
+        disabled(!model.isEnabled(control))
             .id(control)
-            .accessibilityAddTraits(isSelected ? .isSelected : [])
+            .selectionOutline(isSelected: model.selectedControl == control, scheme: model.scheme)
+    }
+
+    func selectionOutline(isSelected: Bool, scheme: ColorScheme) -> some View {
+        accessibilityAddTraits(isSelected ? .isSelected : [])
             .overlay {
                 if isSelected {
                     Rectangle()
-                        .strokeBorder(Color.beaconAccent(model.scheme))
+                        .strokeBorder(Color.beaconAccent(scheme))
                         .padding(-3)
                         .allowsHitTesting(false)
                 }

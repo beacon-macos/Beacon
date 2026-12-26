@@ -40,36 +40,7 @@ struct ResultsList: View {
     private func row(for result: LauncherResult, at index: Int) -> some View {
         let isSelected = result.id == model.selectedResult?.id
         if case .extensionListing(let listing) = result.target {
-            let isShowingPermissions = model.listingIDShowingPermissions == listing.id
-            let selectedButton = isSelected ? model.selectedExtensionButton : nil
-            ExtensionListingRow(
-                listing: listing,
-                icon: result.icon,
-                symbolName: result.symbolName,
-                isSelected: isSelected,
-                selectedButton: selectedButton,
-                isBusy: model.extensions.busyExtensionIDs.contains(listing.id),
-                isUpdateAvailable: model.extensions.isUpdateAvailable(for: listing.id),
-                isShowingPermissions: isShowingPermissions,
-                scheme: scheme,
-                onPointerMove: { selectFromPointer(index) },
-                onSelect: { model.selectResult(at: index) },
-                onTogglePermissions: { model.togglePermissions(of: listing) },
-                onInstall: {
-                    model.selectResult(at: index)
-                    model.installOrUpdate(listing)
-                },
-                onUninstall: { model.extensions.uninstall(listing.id) }
-            )
-            if isShowingPermissions {
-                ExtensionPermissionsView(
-                    listing: listing,
-                    isInstallSelected: selectedButton == .install,
-                    applicationName: { model.applicationName(for: $0) },
-                    scheme: scheme,
-                    onInstall: { model.installOrUpdate(listing) }
-                )
-            }
+            extensionListingRow(for: listing, result: result, at: index, isSelected: isSelected)
         } else {
             ResultRow(
                 result: result,
@@ -83,6 +54,45 @@ struct ResultsList: View {
                 }
             )
             .accessibilityIdentifier(accessibilityIdentifier(for: result))
+        }
+    }
+
+    @ViewBuilder
+    private func extensionListingRow(
+        for listing: ExtensionManager.Listing,
+        result: LauncherResult,
+        at index: Int,
+        isSelected: Bool
+    ) -> some View {
+        let isShowingPermissions = model.listingIDShowingPermissions == listing.id
+        let selectedButton = isSelected ? model.selectedExtensionButton : nil
+        ExtensionListingRow(
+            listing: listing,
+            icon: result.icon,
+            symbolName: result.symbolName,
+            isSelected: isSelected,
+            selectedButton: selectedButton,
+            isBusy: model.extensions.busyExtensionIDs.contains(listing.id),
+            isUpdateAvailable: model.extensions.isUpdateAvailable(for: listing.id),
+            isShowingPermissions: isShowingPermissions,
+            scheme: scheme,
+            onPointerMove: { selectFromPointer(index) },
+            onSelect: { model.selectResult(at: index) },
+            onTogglePermissions: { model.togglePermissions(of: listing) },
+            onInstall: {
+                model.selectResult(at: index)
+                model.installOrUpdate(listing)
+            },
+            onUninstall: { model.extensions.uninstall(listing.id) }
+        )
+        if isShowingPermissions {
+            ExtensionPermissionsView(
+                listing: listing,
+                isInstallSelected: selectedButton == .install,
+                applicationName: { model.applicationName(for: $0) },
+                scheme: scheme,
+                onInstall: { model.installOrUpdate(listing) }
+            )
         }
     }
 

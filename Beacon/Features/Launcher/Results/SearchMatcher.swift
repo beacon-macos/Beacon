@@ -21,6 +21,9 @@ nonisolated struct SearchMatch: Comparable {
 }
 
 nonisolated enum SearchMatcher {
+    private static let scatteredLetterCloseness = 5
+    private static let adjacentLetterCloseness = 16
+
     static func normalized(_ value: String) -> String {
         value.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -74,7 +77,8 @@ nonisolated enum SearchMatcher {
         var lastMatch: String.Index?
         for index in title.indices where queryIndex < query.endIndex {
             if title[index] == query[queryIndex] {
-                closeness += lastMatch.map { title.index(after: $0) == index ? 16 : 5 } ?? 5
+                let isAdjacent = lastMatch.map { title.index(after: $0) == index } ?? false
+                closeness += isAdjacent ? adjacentLetterCloseness : scatteredLetterCloseness
                 lastMatch = index
                 query.formIndex(after: &queryIndex)
             }

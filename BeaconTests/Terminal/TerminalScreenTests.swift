@@ -5,7 +5,7 @@ import Testing
 struct TerminalScreenTests {
     private func screen(_ text: String, columns: Int = 10, rows: Int = 4) -> TerminalScreen {
         var screen = TerminalScreen(size: TerminalSize(columns: columns, rows: rows))
-        screen.append(Data(text.utf8))
+        screen.write(text)
         return screen
     }
 
@@ -23,15 +23,15 @@ struct TerminalScreenTests {
         #expect(scrolled.firstLineNumber == 0)
         #expect(scrolled.text(from: .init(), to: .init(row: 3, column: 10)) == "1\n2\n3\n4")
 
-        scrolled.append(Data("\u{1B}[?1049h\u{1B}[4;1H\n\n\n".utf8))
+        scrolled.write("\u{1B}[?1049h\u{1B}[4;1H\n\n\n")
         #expect(scrolled.firstLineNumber == 2)
-        scrolled.append(Data("\u{1B}[?1049l".utf8))
+        scrolled.write("\u{1B}[?1049l")
         #expect(scrolled.scrollback.count == 2)
 
-        scrolled.append(Data("\u{1B}[H\u{1B}[M\u{1B}[2;3r\u{1B}[3;1H\n\u{1B}[r".utf8))
+        scrolled.write("\u{1B}[H\u{1B}[M\u{1B}[2;3r\u{1B}[3;1H\n\u{1B}[r")
         #expect(scrolled.scrollback.count == 2)
         // This is what `clear` sends.
-        scrolled.append(Data("\u{1B}[H\u{1B}[2J\u{1B}[3J".utf8))
+        scrolled.write("\u{1B}[H\u{1B}[2J\u{1B}[3J")
         #expect(scrolled.scrollback.isEmpty)
         #expect(scrolled.firstLineNumber == 2)
     }
@@ -41,7 +41,7 @@ struct TerminalScreenTests {
         #expect(screen("0123456789abc\r\nd").text(from: all.0, to: all.1) == "0123456789abc\nd\n")
         #expect(screen("0123456789\r\nabc").text(from: all.0, to: all.1) == "0123456789\nabc\n\n")
         var cleared = screen("1\r\n2\r\n3\r\n4\r\n5\r\n6")
-        cleared.append(Data("\u{1B}[3J".utf8))
+        cleared.write("\u{1B}[3J")
         #expect(cleared.text(from: .init(), to: .init(row: 1, column: 10)) == "")
         #expect(screen("a漢b").text(from: .init(row: 0, column: 1), to: .init(row: 0, column: 3)) == "漢")
     }
@@ -75,7 +75,7 @@ struct TerminalScreenTests {
         var screen = screen("shell\u{1B}[?1049h\u{1B}[Hvim")
         #expect(screen.isAlternate)
         #expect(screen.lines.first == "vim")
-        screen.append(Data("\u{1B}[?1049l$".utf8))
+        screen.write("\u{1B}[?1049l$")
         #expect(!screen.isAlternate)
         #expect(screen.lines.first == "shell$")
     }
@@ -113,7 +113,7 @@ struct TerminalScreenTests {
         let pieces = ["\u{1B}[", "\u{1B}", ";", "9", "2", "?", "漢", "é", "\u{301}", "\n", "\r", "\t", "\u{8}"]
             + "@ABCDEFGHIJKLMPSTXZ`abcdefghlmnrsu78DM()#".map(String.init)
         for _ in 0..<20_000 {
-            random.append(Data(pieces.randomElement(using: &generator)!.utf8))
+            random.write(pieces.randomElement(using: &generator)!)
         }
         #expect(random.rows.count == 3)
         #expect(random.rows.allSatisfy { $0.count == 7 })

@@ -11,10 +11,10 @@ extension KeyboardShortcut {
 
     private var eventModifiers: SwiftUI.EventModifiers {
         var result: SwiftUI.EventModifiers = []
-        if modifiers & UInt32(controlKey) != 0 { result.insert(.control) }
-        if modifiers & UInt32(optionKey) != 0 { result.insert(.option) }
-        if modifiers & UInt32(shiftKey) != 0 { result.insert(.shift) }
-        if modifiers & UInt32(cmdKey) != 0 { result.insert(.command) }
+        if contains(.control) { result.insert(.control) }
+        if contains(.option) { result.insert(.option) }
+        if contains(.shift) { result.insert(.shift) }
+        if contains(.command) { result.insert(.command) }
         return result
     }
 

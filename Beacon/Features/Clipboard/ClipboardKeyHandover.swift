@@ -52,7 +52,7 @@ nonisolated enum ClipboardKeyHandover {
 
     private static func isRunning(_ processIdentifier: pid_t, codeHash: Data) -> Bool {
         let attributes = [kSecGuestAttributePid: processIdentifier] as CFDictionary
-        let hash = codeHash.map { String(format: "%02x", $0) }.joined()
+        let hash = codeHash.hexadecimalText
         var code: SecCode?
         var requirement: SecRequirement?
         guard SecCodeCopyGuestWithAttributes(nil, attributes, [], &code) == errSecSuccess, let code,

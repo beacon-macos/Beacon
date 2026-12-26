@@ -154,10 +154,7 @@ final class BeaconUITests: XCTestCase {
         NSPasteboard.general.clearContents()
         searchField.typeKey(.return, modifierFlags: [])
 
-        let copied = expectation(for: NSPredicate { _, _ in
-            NSPasteboard.general.string(forType: .string) == "4"
-        }, evaluatedWith: nil)
-        wait(for: [copied], timeout: 2)
+        waitForClipboardText("4")
     }
 
     @MainActor
@@ -187,10 +184,7 @@ final class BeaconUITests: XCTestCase {
         searchField.typeKey("k", modifierFlags: .command)
         searchField.typeKey(.return, modifierFlags: [])
 
-        let copied = expectation(for: NSPredicate { _, _ in
-            NSPasteboard.general.string(forType: .string) == "Beacon UI test first"
-        }, evaluatedWith: nil)
-        wait(for: [copied], timeout: 2)
+        waitForClipboardText("Beacon UI test first")
     }
 
     @MainActor
@@ -215,6 +209,13 @@ final class BeaconUITests: XCTestCase {
         searchField.click()
         searchField.typeText(">")
         waitForText("\n42\n", in: screen)
+    }
+
+    private func waitForClipboardText(_ text: String) {
+        let copied = expectation(for: NSPredicate { _, _ in
+            NSPasteboard.general.string(forType: .string) == text
+        }, evaluatedWith: nil)
+        wait(for: [copied], timeout: 2)
     }
 
     @MainActor

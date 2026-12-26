@@ -6,11 +6,9 @@ import Testing
 /// Sends events straight to windows that are never shown, so the tests do not take over the screen.
 @MainActor
 struct SettingsWindowTests {
-    private static let escape: UInt16 = 53
-
     @Test func escapeClosesSettings() throws {
         try withSettingsWindow { window in
-            let escape = try keyDown("\u{1b}", keyCode: Self.escape)
+            let escape = try keyDown("\u{1b}", keyCode: KeyCode.escape)
             let didClose = closes(window) { window.sendEvent(escape) }
             #expect(didClose)
         }
@@ -34,8 +32,8 @@ struct SettingsWindowTests {
 
     @Test func closeButtonActionClosesSettings() throws {
         try withSettingsWindow { window in
-            let content = try #require(window.contentViewController as? NSHostingController<SettingsView>)
-            let didClose = closes(window) { content.rootView.onClose() }
+            let view = try settingsView(in: window)
+            let didClose = closes(window) { view.onClose() }
             #expect(didClose)
         }
     }
@@ -59,7 +57,7 @@ struct SettingsWindowTests {
     @Test func settingsStartOverAfterLosingTheFocus() throws {
         let controller = try makeController(named: #function)
         let window = try #require(controller.window)
-        let model = try #require(window.contentViewController as? NSHostingController<SettingsView>).rootView.model
+        let model = try settingsView(in: window).model
         var hideCount = 0
         controller.onHide = { hideCount += 1 }
         model.open(.clipboard)
@@ -88,7 +86,7 @@ struct SettingsWindowTests {
     @Test func escapeCancelsRecordingBeforeClosingSettings() throws {
         try withSettingsWindow { window in
             let recorder = try #require(findRecorder(in: window.contentView))
-            let escape = try keyDown("\u{1b}", keyCode: Self.escape)
+            let escape = try keyDown("\u{1b}", keyCode: KeyCode.escape)
             recorder.mouseDown(with: try mouse(.leftMouseDown, at: .zero, in: window))
             #expect(recorder.isRecording)
 
@@ -103,22 +101,22 @@ struct SettingsWindowTests {
 
     @Test func commandDigitOpensATab() throws {
         try withSettingsWindow { window in
-            let content = try #require(window.contentViewController as? NSHostingController<SettingsView>)
+            let view = try settingsView(in: window)
             let commandFour = try keyDown("4", keyCode: 21, modifiers: .command)
             #expect(window.performKeyEquivalent(with: commandFour))
-            #expect(content.rootView.model.tab == .updates)
+            #expect(view.model.tab == .updates)
         }
     }
 
     @Test func returnOnTheShortcutRecordsTheNextKeys() async throws {
         let controller = try makeController(named: #function)
         let window = try #require(controller.window)
-        let model = try #require(window.contentViewController as? NSHostingController<SettingsView>).rootView.model
+        let model = try settingsView(in: window).model
         let recorder = try #require(findRecorder(in: window.contentView))
-        let down = try keyDown("\u{F701}", keyCode: 125)
+        let down = try keyDown("\u{F701}", keyCode: KeyCode.downArrow)
         window.sendEvent(down)
         window.sendEvent(down)
-        window.sendEvent(try keyDown("\r", keyCode: 36))
+        window.sendEvent(try keyDown("\r", keyCode: KeyCode.return))
         try await waitUntil {
             window.layoutIfNeeded()
             return recorder.isRecording
@@ -167,6 +165,10 @@ struct SettingsWindowTests {
         }
         controller.window?.layoutIfNeeded()
         return controller
+    }
+
+    private func settingsView(in window: NSWindow) throws -> SettingsView {
+        try #require(window.contentViewController as? NSHostingController<SettingsView>).rootView
     }
 
     private func loseFocus(_ window: NSWindow) {

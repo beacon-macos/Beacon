@@ -78,12 +78,15 @@ final class SettingsModel {
     var controls: [SettingsControl] {
         switch tab {
         case .general: [.theme, .shortcut, .resetShortcut, .openAtLogin]
-        case .extensions where openExtension != nil: openExtension.map(controls) ?? []
-        case .extensions: [.manageExtensions] + extensionsWithSettings.map { .extensionSettings(id: $0.id) }
+        case .extensions: openExtension.map(controls) ?? extensionListControls
         case .clipboard: [.clipboardHistory, .clearClipboardHistory]
         case .updates: [.automaticUpdates, .update]
         case .keyboard: []
         }
+    }
+
+    private var extensionListControls: [SettingsControl] {
+        [.manageExtensions] + extensionsWithSettings.map { .extensionSettings(id: $0.id) }
     }
 
     private func controls(of installedExtension: InstalledExtension) -> [SettingsControl] {
@@ -130,9 +133,7 @@ final class SettingsModel {
     }
 
     func moveTab(by offset: Int) {
-        let tabs = SettingsTab.allCases
-        let index = tabs.firstIndex(of: tab)! + offset
-        open(tabs[(index + tabs.count) % tabs.count])
+        open(tab.wrappingNeighbor(at: offset))
     }
 
     func moveSelection(by offset: Int) {
@@ -177,19 +178,13 @@ final class SettingsModel {
     func activate(_ control: SettingsControl) {
         guard isEnabled(control) else { return }
         switch control {
-        case .theme:
-            let themes = AppTheme.allCases
-            let index = themes.firstIndex(of: appearance.theme)!
-            select(themes[(index + 1) % themes.count])
+        case .theme: select(appearance.theme.wrappingNeighbor(at: 1))
         case .shortcut: isRecordingShortcut = true
         case .resetShortcut: shortcuts.shortcut = .default
         case .openAtLogin: loginItem.setEnabled(!loginItem.isEnabled)
         case .manageExtensions: onManageExtensions()
         case .extensionSettings(let id): openSettings(ofExtension: id)
-        case .liveCommandTrigger:
-            let triggers = LiveCommandTrigger.allCases
-            let index = triggers.firstIndex(of: liveCommandTrigger)!
-            select(triggers[(index + 1) % triggers.count])
+        case .liveCommandTrigger: select(liveCommandTrigger.wrappingNeighbor(at: 1))
         case .extensionSetting(let id), .saveExtensionSetting(let id): saveTypedValue(of: id)
         case .removeExtensionSetting(let id): setValue(nil, of: id)
         case .clipboardHistory: clipboardHistory.isEnabled.toggle()
@@ -211,10 +206,8 @@ final class SettingsModel {
     }
 
     func moveTheme(by offset: Int) {
-        let themes = AppTheme.allCases
-        let index = themes.firstIndex(of: appearance.theme)! + offset
-        guard themes.indices.contains(index) else { return }
-        select(themes[index])
+        guard let theme = appearance.theme.neighbor(at: offset) else { return }
+        select(theme)
     }
 
     func shortcutRecordingChanged(to isRecording: Bool) {
@@ -235,10 +228,8 @@ extension SettingsModel {
     }
 
     func moveLiveCommandTrigger(by offset: Int) {
-        let triggers = LiveCommandTrigger.allCases
-        let index = triggers.firstIndex(of: liveCommandTrigger)! + offset
-        guard triggers.indices.contains(index) else { return }
-        select(triggers[index])
+        guard let trigger = liveCommandTrigger.neighbor(at: offset) else { return }
+        select(trigger)
     }
 
     func savedValue(of settingID: String) -> String? {
@@ -265,15 +256,19 @@ extension SettingsModel {
         guard !typedValue(of: settingID).isEmpty,
               let setting = openExtension?.settings.first(where: { $0.id == settingID }) else { return }
         guard let value = ExtensionSettings.value(from: typedValue(of: settingID), for: setting.type) else {
-            settingErrors[settingID] = switch setting.type {
-            case .url: "Enter a full address that starts with https://."
-            case .secret: "Use up to 512 Latin letters, digits, and symbols."
-            }
+            settingErrors[settingID] = Self.invalidValueMessage(for: setting.type)
             return
         }
         setValue(value, of: settingID)
         if settingErrors[settingID] == nil, let firstEmptySetting {
             selectedControl = .extensionSetting(id: firstEmptySetting.id)
+        }
+    }
+
+    private static func invalidValueMessage(for type: ExtensionManifest.Setting.Kind) -> String {
+        switch type {
+        case .url: "Enter a full address that starts with https://."
+        case .secret: "Use up to 512 Latin letters, digits, and symbols."
         }
     }
 

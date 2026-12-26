@@ -99,10 +99,7 @@ private struct ResultOptionRow: View {
                 Spacer(minLength: 12)
 
                 if isSelected {
-                    Image(systemName: "return")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(Color.beaconAccent(scheme))
-                        .accessibilityHidden(true)
+                    ReturnSymbol(scheme: scheme)
                 }
             }
             .modifier(RowChrome(isSelected: isSelected, scheme: scheme))
@@ -111,11 +108,7 @@ private struct ResultOptionRow: View {
         .accessibilityLabel(title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("resultOption")
-        .onContinuousHover { phase in
-            if case .active = phase {
-                onPointerMove()
-            }
-        }
+        .onPointerMove(perform: onPointerMove)
     }
 
     private var title: String {

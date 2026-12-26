@@ -32,8 +32,8 @@ enum TerminalKeys {
         return isBracketed ? "\u{1B}[200~\(text)\u{1B}[201~" : text
     }
 
-    private static func input(
-        for key: NSEvent.SpecialKey, modifiers: NSEvent.ModifierFlags, usesApplicationCursorKeys: Bool
+    static func input(
+        for key: NSEvent.SpecialKey, modifiers: NSEvent.ModifierFlags = [], usesApplicationCursorKeys: Bool
     ) -> String? {
         let hasOption = modifiers.contains(.option)
         switch key {
@@ -47,8 +47,7 @@ enum TerminalKeys {
         default: break
         }
 
-        let modifier = 1 + (modifiers.contains(.shift) ? 1 : 0) + (hasOption ? 2 : 0)
-            + (modifiers.contains(.control) ? 4 : 0)
+        let modifier = modifiers.controlSequenceValue
         if let letter = letterKeys[key] {
             if modifier > 1 { return "\u{1B}[1;\(modifier)\(letter)" }
             let isFunctionKey = ["P", "Q", "R", "S"].contains(letter)
@@ -72,6 +71,10 @@ enum TerminalKeys {
 }
 
 private extension NSEvent.ModifierFlags {
+    var controlSequenceValue: Int {
+        1 + (contains(.shift) ? 1 : 0) + (contains(.option) ? 2 : 0) + (contains(.control) ? 4 : 0)
+    }
+
     func isOnly(_ modifier: NSEvent.ModifierFlags) -> Bool {
         intersection([.shift, .control, .option, .command]) == modifier
     }

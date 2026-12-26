@@ -57,27 +57,32 @@ struct UpdateSettingsSection: View {
     }
 
     private var statusDetail: String {
-        if updater.release != nil {
-            switch updater.phase {
-            case .idle where updater.canInstallUpdate:
-                return "Update now to relaunch Beacon with the new version."
-            case .idle:
-                return "Beacon can’t replace itself where it is installed, so download the new version from GitHub."
-            case .downloading:
-                return "Downloading the update…"
-            case .ready:
-                return "The update is downloaded and installs when Beacon relaunches."
-            case .installed:
-                return "Relaunching Beacon…"
-            case .failed(let message):
-                return "Couldn’t install the update. \(message)"
-            }
-        }
+        updater.release == nil ? checkDetail : installDetail
+    }
+
+    private var checkDetail: String {
         if updater.isChecking { return "Checking for a newer version…" }
         if let message = updater.checkErrorMessage { return "Couldn’t check for updates. \(message)" }
         if let lastCheckDate = updater.lastCheckDate {
             return "Beacon is up to date. Last checked \(lastCheckDate.formatted(.relative(presentation: .named)))."
         }
         return "Beacon looks for new versions on GitHub every few hours."
+    }
+
+    private var installDetail: String {
+        switch updater.phase {
+        case .idle where updater.canInstallUpdate:
+            "Update now to relaunch Beacon with the new version."
+        case .idle:
+            "Beacon can’t replace itself where it is installed, so download the new version from GitHub."
+        case .downloading:
+            "Downloading the update…"
+        case .ready:
+            "The update is downloaded and installs when Beacon relaunches."
+        case .installed:
+            "Relaunching Beacon…"
+        case .failed(let message):
+            "Couldn’t install the update. \(message)"
+        }
     }
 }

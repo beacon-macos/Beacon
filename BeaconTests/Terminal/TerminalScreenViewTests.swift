@@ -9,8 +9,8 @@ struct TerminalScreenViewTests {
 
     init() {
         var screen = TerminalScreen(size: TerminalSize(columns: 20, rows: 3))
-        screen.append(Data((1...9).map { "line \($0)\r\n" }.joined().utf8))
-        screen.append(Data("open /tmp/some-file.txt".utf8))
+        screen.write((1...9).map { "line \($0)\r\n" }.joined())
+        screen.write("open /tmp/some-file.txt")
         view = TerminalScreenNSView(screen: screen)
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 80), styleMask: [], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
@@ -32,7 +32,8 @@ struct TerminalScreenViewTests {
     private func mouse(_ type: NSEvent.EventType, row: CGFloat, column: CGFloat, clicks: Int = 1) throws -> NSEvent {
         let cell = TerminalMetrics.cellSize
         let point = NSPoint(
-            x: TerminalMetrics.inset + column * cell.width, y: TerminalMetrics.inset / 2 + (row + 0.5) * cell.height
+            x: TerminalMetrics.horizontalInset + column * cell.width,
+            y: TerminalMetrics.verticalInset + (row + 0.5) * cell.height
         )
         return try #require(NSEvent.mouseEvent(
             with: type, location: view.convert(point, to: nil), modifierFlags: [], timestamp: 0,
@@ -107,7 +108,7 @@ struct TerminalScreenViewTests {
         #expect(try topLine() == "line 7")
 
         var screen = TerminalScreen(size: TerminalSize(columns: 20, rows: 3))
-        screen.append(Data((1...30).map { "line \($0)\r\n" }.joined().utf8))
+        screen.write((1...30).map { "line \($0)\r\n" }.joined())
         view.show(screen)
         #expect(try topLine() == "line 7")
 

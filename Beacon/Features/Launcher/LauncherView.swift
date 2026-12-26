@@ -2,6 +2,8 @@ import AppKit
 import SwiftUI
 
 struct LauncherView: View {
+    static let size = CGSize(width: 720, height: 500)
+
     @Bindable var model: LauncherModel
     let appearance: AppearanceSettings
     @FocusState private var isSearchFocused: Bool
@@ -14,23 +16,7 @@ struct LauncherView: View {
         VStack(spacing: 0) {
             LauncherSearchBar(model: model, isFocused: $isSearchFocused, scheme: scheme)
             BeaconRule(scheme: scheme)
-            if model.isShowingUpdateNotice {
-                UpdateNotice(
-                    version: model.updater.currentVersion,
-                    scheme: scheme,
-                    onOpenChangelog: model.openChangelog
-                )
-                BeaconRule(scheme: scheme)
-            }
-            if model.isShowingExtensions {
-                ExtensionsNotice(
-                    extensions: model.extensions,
-                    showsCatalogError: !model.results.isEmpty,
-                    scheme: scheme,
-                    onRetry: model.refreshExtensionCatalog
-                )
-                BeaconRule(scheme: scheme)
-            }
+            notices
             results
             if let errorMessage = model.errorMessage {
                 BeaconErrorMessage(message: errorMessage, scheme: scheme)
@@ -40,7 +26,7 @@ struct LauncherView: View {
             BeaconRule(scheme: scheme)
             LauncherFooter(model: model, scheme: scheme)
         }
-        .frame(width: 720, height: 500)
+        .frame(width: Self.size.width, height: Self.size.height)
         .background(Color.beaconCanvas(scheme))
         .overlay {
             Rectangle()
@@ -56,6 +42,27 @@ struct LauncherView: View {
         .onChange(of: model.isShowingTerminal) { Task { await focusSearch() } }
         .onChange(of: model.isEditingLongText) { Task { await focusSearch() } }
         .modifier(LauncherKeyCommands(model: model))
+    }
+
+    @ViewBuilder
+    private var notices: some View {
+        if model.isShowingUpdateNotice {
+            UpdateNotice(
+                version: model.updater.currentVersion,
+                scheme: scheme,
+                onOpenChangelog: model.openChangelog
+            )
+            BeaconRule(scheme: scheme)
+        }
+        if model.isShowingExtensions {
+            ExtensionsNotice(
+                extensions: model.extensions,
+                showsCatalogError: !model.results.isEmpty,
+                scheme: scheme,
+                onRetry: model.refreshExtensionCatalog
+            )
+            BeaconRule(scheme: scheme)
+        }
     }
 
     private var results: some View {
@@ -98,8 +105,13 @@ struct LauncherView: View {
         guard !model.isShowingTerminal else { return }
         isSearchFocused = true
 
-        guard model.isEditingLongText else { return }
-        // Focusing the field selects the text, which the next key would replace.
+        if model.isEditingLongText {
+            await moveInsertionPointToEnd()
+        }
+    }
+
+    /// Focusing the field selects the text, which the next key would replace.
+    private func moveInsertionPointToEnd() async {
         for _ in 0..<10 {
             try? await Task.sleep(for: .milliseconds(10))
             guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView else { continue }

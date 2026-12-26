@@ -28,24 +28,9 @@ nonisolated struct CurrencyConversion: Equatable, Sendable {
         let prefix = text[..<amountStart].trimmingCharacters(in: .whitespaces)
         let words = text[amountEnd...].split(whereSeparator: \.isWhitespace).map(String.init)
         let parser = Parser(names: names, localCurrency: localCurrency)
-
-        if !prefix.isEmpty {
-            // Only symbols lead the amount, so searches such as `top 10` don't read the code TOP.
-            guard prefix.contains(where: { !$0.isLetter }),
-                  let source = names.currency(named: prefix, preferring: localCurrency),
-                  let target = parser.target(in: words[...], source: source) else { return nil }
-            return CurrencyConversion(amount: amount, source: source, target: target)
+        return parser.currencies(prefix: prefix, words: words).map { source, target in
+            CurrencyConversion(amount: amount, source: source, target: target)
         }
-        guard !words.isEmpty else { return nil }
-        for sourceLength in 1...min(3, words.count) {
-            guard let source = names.currency(named: words[..<sourceLength].joined(separator: " "), preferring: localCurrency),
-                  let target = parser.target(in: words[sourceLength...], source: source) else { continue }
-            return CurrencyConversion(amount: amount, source: source, target: target)
-        }
-        if words.count == 1, let (source, target) = parser.unsegmentedCurrencies(in: Array(words[0])) {
-            return CurrencyConversion(amount: amount, source: source, target: target)
-        }
-        return nil
     }
 
     static func format(_ amount: Double, locale: Locale = .current, usesGrouping: Bool = true) -> String {
@@ -61,10 +46,36 @@ nonisolated struct CurrencyConversion: Equatable, Sendable {
     }
 
     private struct Parser {
+        typealias Currencies = (source: String, target: String)
+
+        private static let maximumWordCountOfName = 3
+
         let names: CurrencyNames
         let localCurrency: String?
 
-        func target(in words: ArraySlice<String>, source: String) -> String? {
+        func currencies(prefix: String, words: [String]) -> Currencies? {
+            if prefix.isEmpty {
+                return currencies(in: words)
+            }
+            // Only symbols lead the amount, so searches such as `top 10` don't read the code TOP.
+            guard prefix.contains(where: { !$0.isLetter }),
+                  let source = names.currency(named: prefix, preferring: localCurrency),
+                  let target = target(in: words[...], source: source) else { return nil }
+            return (source, target)
+        }
+
+        private func currencies(in words: [String]) -> Currencies? {
+            guard !words.isEmpty else { return nil }
+            for sourceLength in 1...min(Self.maximumWordCountOfName, words.count) {
+                let name = words[..<sourceLength].joined(separator: " ")
+                guard let source = names.currency(named: name, preferring: localCurrency),
+                      let target = target(in: words[sourceLength...], source: source) else { continue }
+                return (source, target)
+            }
+            return words.count == 1 ? unsegmentedCurrencies(in: Array(words[0])) : nil
+        }
+
+        private func target(in words: ArraySlice<String>, source: String) -> String? {
             guard !words.isEmpty else {
                 return localCurrency == source ? nil : localCurrency
             }
@@ -76,13 +87,13 @@ nonisolated struct CurrencyConversion: Equatable, Sendable {
             if words.count >= 3 {
                 candidates.append(words.dropFirst().dropLast())
             }
-            let phrases = candidates.filter { $0.count <= 3 }.map { $0.joined(separator: " ") }
+            let phrases = candidates.filter { $0.count <= Self.maximumWordCountOfName }.map { $0.joined(separator: " ") }
             return phrases.lazy.compactMap { names.currency(exactlyNamed: $0, preferring: localCurrency) }.first
                 ?? phrases.lazy.compactMap { names.currency(named: $0, preferring: localCurrency) }.first
         }
 
         /// Handles languages written without spaces, such as `美元换人民币`.
-        func unsegmentedCurrencies(in characters: [Character]) -> (source: String, target: String)? {
+        private func unsegmentedCurrencies(in characters: [Character]) -> Currencies? {
             for sourceEnd in stride(from: characters.count, through: 1, by: -1) {
                 guard let source = names.currency(exactlyNamed: String(characters[..<sourceEnd]), preferring: localCurrency) else {
                     continue

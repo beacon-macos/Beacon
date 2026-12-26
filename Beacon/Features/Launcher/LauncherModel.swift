@@ -4,8 +4,6 @@ import Observation
 @MainActor
 @Observable
 final class LauncherModel {
-    private static let maximumMatchCount = 30
-
     var query = "" {
         didSet {
             // The search field writes its text back on Return; keep the selection when nothing changed.
@@ -20,13 +18,9 @@ final class LauncherModel {
     }
     private(set) var page = LauncherPage.home
     private(set) var results: [LauncherResult] = []
-    private(set) var selectedIndex = 0
-    private(set) var isSettingsButtonSelected = false
-    private(set) var selectedExtensionButton: ExtensionButton?
-    private(set) var listingIDShowingPermissions: String?
     private(set) var optionsMenu: ResultOptionsMenu?
-    private(set) var imagePreview: ClipboardImagePreview?
     private(set) var errorMessage: String?
+    private var selection = ResultSelection()
 
     @ObservationIgnored var onPresent: (() -> Void)?
     @ObservationIgnored var onDismiss: (() -> Void)?
@@ -36,20 +30,19 @@ final class LauncherModel {
     let applications: ApplicationIndex
     let extensions: ExtensionManager
     let clipboardHistory: ClipboardHistory
-    private let terminal: TerminalSession
+    let terminal: TerminalSession
     let updater: Updater
-    private let favorites: FavoritesStore
-    private let savedCommands: SavedCommandsStore
-    private let calculations: CalculationSearch
-    private let workspace: Workspace
+    let favorites: FavoritesStore
+    let savedCommands: SavedCommandsStore
+    let calculations: CalculationSearch
+    let workspace: Workspace
 
-    private let extensionResults: ExtensionResults
+    private let search: LauncherSearch
+    let extensionResults: ExtensionResults
+    let extensionControls: ExtensionListingControls
+    let commandRunner: ExtensionCommandRunner
     private let clipboardResults: ClipboardResults
-    /// Kept between keystrokes because looking up extension icons is slow.
-    private var extensionCommands: [LauncherResult] = []
-    private var extensionListings: [LauncherResult] = []
-    @ObservationIgnored private var liveCommandTask: Task<Void, Never>?
-    @ObservationIgnored private var imagePreviewTask: Task<Void, Never>?
+    private let imagePreviewer: ClipboardImagePreviewer
     @ObservationIgnored private var imageCopyTask: Task<Void, Never>?
 
     init(
@@ -73,7 +66,21 @@ final class LauncherModel {
         self.updater = updater
         self.workspace = workspace
         extensionResults = ExtensionResults(workspace: workspace)
+        extensionControls = ExtensionListingControls(extensions: extensions)
+        commandRunner = ExtensionCommandRunner(settings: extensions.settings)
         clipboardResults = ClipboardResults(workspace: workspace)
+        imagePreviewer = ClipboardImagePreviewer(clipboardHistory: clipboardHistory)
+        search = LauncherSearch(
+            favorites: favorites,
+            applications: applications,
+            calculations: calculations,
+            clipboardHistory: clipboardHistory,
+            savedCommands: savedCommands,
+            extensions: extensions,
+            updater: updater,
+            extensionResults: extensionResults,
+            clipboardResults: clipboardResults
+        )
         observeFeatures()
         reloadExtensionResults()
     }
@@ -83,6 +90,8 @@ final class LauncherModel {
         calculations.onChange = { [weak self] in self?.rebuildResults() }
         updater.onChange = { [weak self] in self?.rebuildResults() }
         extensions.onInstalledExtensionsChanged = { [weak self] in self?.reloadExtensionResults() }
+        commandRunner.onFinish = { [weak self] session, outcome in self?.finish(session, with: outcome) }
+        imagePreviewer.onUnreadableImage = { [weak self] in self?.showUnreadableImageError() }
         terminal.onEnd = { [weak self] message in self?.closeTerminal(showing: message) }
         clipboardHistory.onChange = { [weak self] in
             guard let self else { return }
@@ -96,40 +105,6 @@ final class LauncherModel {
 // MARK: - Pages
 
 extension LauncherModel {
-    var isShowingPage: Bool {
-        if case .home = page { return false }
-        return true
-    }
-
-    var isShowingExtensions: Bool {
-        if case .extensions = page { return true }
-        return false
-    }
-
-    var isShowingClipboardHistory: Bool {
-        if case .clipboardHistory = page { return true }
-        return false
-    }
-
-    var terminalSession: TerminalSession? {
-        if case .terminal(let session) = page { return session }
-        return nil
-    }
-
-    var isShowingTerminal: Bool {
-        terminalSession != nil
-    }
-
-    var commandSession: ExtensionCommandSession? {
-        if case .extensionCommand(let session) = page { return session }
-        return nil
-    }
-
-    /// Whether the search field holds the text that a command works with, rather than a short search.
-    var isEditingLongText: Bool {
-        commandSession?.isLive ?? false
-    }
-
     /// Starts on the home page, but returns to the terminal as it was, because a program may still run in it, and to a
     /// live command, so that a text is not lost when the launcher loses the focus.
     func prepareForPresentation() {
@@ -167,7 +142,7 @@ extension LauncherModel {
         onOpenSettings?()
     }
 
-    private func openExtensionSettings(_ extensionID: String) {
+    func openExtensionSettings(_ extensionID: String) {
         dismiss()
         onOpenExtensionSettings?(extensionID)
     }
@@ -178,7 +153,7 @@ extension LauncherModel {
         } else if imagePreview != nil {
             closeImagePreview()
         } else if listingIDShowingPermissions != nil {
-            listingIDShowingPermissions = nil
+            extensionControls.hidePermissions()
         } else if isShowingPage {
             show(.home)
         } else {
@@ -190,9 +165,9 @@ extension LauncherModel {
         onDismiss?()
     }
 
-    private func show(_ page: LauncherPage) {
+    func show(_ page: LauncherPage) {
         self.page = page
-        listingIDShowingPermissions = nil
+        extensionControls.hidePermissions()
         closeOptions()
         closeImagePreview()
         errorMessage = nil
@@ -200,70 +175,52 @@ extension LauncherModel {
         selectFirstResult()
         rebuildResults()
     }
+
+    func updateCommandSession(_ session: ExtensionCommandSession) {
+        page = .extensionCommand(session)
+    }
+
+    func showError(_ message: String?) {
+        errorMessage = message
+    }
 }
 
 // MARK: - Results
 
 extension LauncherModel {
-    private var normalizedQuery: String {
-        SearchMatcher.normalized(query)
-    }
-
     var isQueryBlank: Bool {
-        normalizedQuery.isEmpty
+        SearchMatcher.normalized(query).isEmpty
     }
 
-    private func rebuildResults() {
+    func rebuildResults() {
         let previousListingID = selectedExtensionListing?.id
-        results = switch page {
-        case .home: isQueryBlank ? favoriteResults() : matchingResults()
-        case .extensionCommand(let session):
-            session.isLive ? session.items : SearchMatcher.filtered(session.items, by: normalizedQuery)
-        case .extensions: SearchMatcher.filtered(extensionListings, by: normalizedQuery)
-        case .clipboardHistory: clipboardHistory.entries(matching: query).map(clipboardResults.result)
-        case .terminal: [.terminal]
-        case .newSavedCommand: SavedCommandResults.saving(query)
-        }
-        selectedIndex = min(selectedIndex, max(results.count - 1, 0))
+        results = search.results(on: page, for: query)
+        selection = selection.clamped(toResultCount: results.count)
         followPreviewedImage()
+        deselectOutdatedExtensionButton(previousListingID: previousListingID)
+        closeOutdatedOptions()
+    }
 
-        // Return must not press a button of an extension that took the place of the selected one.
+    /// Return must not press a button of an extension that took the place of the selected one.
+    private func deselectOutdatedExtensionButton(previousListingID: String?) {
+        guard let selectedExtensionButton else { return }
         let listing = selectedExtensionListing
-        if let selectedExtensionButton,
-           listing?.id != previousListingID || !extensionButtons(of: listing).contains(selectedExtensionButton) {
-            self.selectedExtensionButton = nil
+        if listing?.id != previousListingID
+            || !extensionControls.buttons(of: listing).contains(selectedExtensionButton) {
+            deselectExtensionButton()
         }
+    }
 
-        // The options describe the result as it was when they were opened.
-        if let result = optionsMenu?.result, results.first(where: { $0.id == result.id })?.target != result.target {
+    /// The options describe the result as it was when they were opened.
+    private func closeOutdatedOptions() {
+        guard let result = optionsMenu?.result else { return }
+        if results.first(where: { $0.id == result.id })?.target != result.target {
             closeOptions()
         }
     }
 
-    private func favoriteResults() -> [LauncherResult] {
-        let resultsByID = Dictionary(uniqueKeysWithValues: searchableResults().map { ($0.id, $0) })
-        let availableUpdate = updater.release == nil ? [] : [LauncherResult.update(from: updater)]
-        return favorites.ids.compactMap { resultsByID[$0] } + availableUpdate
-    }
-
-    private func matchingResults() -> [LauncherResult] {
-        let matches = SearchMatcher.bestMatches(in: searchableResults(), for: normalizedQuery)
-        return [calculations.result(for: query)].compactMap(\.self)
-            + matches.prefix(Self.maximumMatchCount)
-            + [LauncherResult.webSearch(for: query)].compactMap(\.self)
-    }
-
-    private func searchableResults() -> [LauncherResult] {
-        LauncherResult.builtInCommands
-            + [.update(from: updater)]
-            + savedCommands.commands.map(LauncherResult.savedCommand)
-            + extensionCommands
-            + applications.applications.map(LauncherResult.application)
-    }
-
-    private func reloadExtensionResults() {
-        extensionCommands = extensions.installed.flatMap(extensionResults.commands)
-        extensionListings = extensions.listings.map(extensionResults.listing)
+    func reloadExtensionResults() {
+        search.reloadExtensions()
         if commandSession == nil {
             rebuildResults()
         }
@@ -273,11 +230,29 @@ extension LauncherModel {
 // MARK: - Selection
 
 extension LauncherModel {
+    var selectedIndex: Int {
+        selection.index
+    }
+
+    var isSettingsButtonSelected: Bool {
+        selection.isSettingsButtonSelected
+    }
+
+    var selectedExtensionButton: ExtensionButton? {
+        selection.extensionButton
+    }
+
     var selectedResult: LauncherResult? {
         guard !isSettingsButtonSelected, !isShowingOutdatedItems, results.indices.contains(selectedIndex) else {
             return nil
         }
         return results[selectedIndex]
+    }
+
+    /// Whether the items still belong to the text before the last keystroke. They stay visible so the list does not
+    /// flicker, but cannot be chosen.
+    private var isShowingOutdatedItems: Bool {
+        commandSession.map { $0.isLive && $0.isLoading } ?? false
     }
 
     func moveSelection(by offset: Int, wraps: Bool = true) {
@@ -287,33 +262,32 @@ extension LauncherModel {
             return
         }
         closeImagePreview()
-        selectedExtensionButton = nil
-        guard !results.isEmpty else {
-            if offset > 0 || wraps {
-                isSettingsButtonSelected = true
-            }
-            return
-        }
-
-        let currentPosition = isSettingsButtonSelected ? results.count : selectedIndex
-        let goesAround = wraps && currentPosition == 0 && offset < 0
-        let nextPosition = goesAround ? results.count : min(max(currentPosition + offset, 0), results.count)
-        isSettingsButtonSelected = nextPosition == results.count
-        selectedIndex = min(nextPosition, results.count - 1)
+        selection = selection.moved(by: offset, wraps: wraps, resultCount: results.count)
     }
 
     func selectResult(at index: Int) {
         guard results.indices.contains(index) else { return }
         closeImagePreview()
-        selectedIndex = index
-        isSettingsButtonSelected = false
-        selectedExtensionButton = nil
+        selection = ResultSelection(index: index)
     }
 
     private func selectFirstResult() {
-        selectedIndex = 0
-        isSettingsButtonSelected = false
-        selectedExtensionButton = nil
+        selection = ResultSelection()
+    }
+
+    @discardableResult
+    func moveExtensionButtonSelection(by offset: Int) -> Bool {
+        let buttons = extensionControls.buttons(of: selectedExtensionListing)
+        // The row itself comes before its first button.
+        let currentPosition = selectedExtensionButton.flatMap(buttons.firstIndex) ?? -1
+        let nextPosition = currentPosition + offset
+        guard !buttons.isEmpty, nextPosition >= -1 else { return false }
+        selection.extensionButton = nextPosition == -1 ? nil : buttons[min(nextPosition, buttons.count - 1)]
+        return true
+    }
+
+    func deselectExtensionButton() {
+        selection.extensionButton = nil
     }
 }
 
@@ -332,7 +306,7 @@ extension LauncherModel {
         favorites.contains(result.id)
     }
 
-    private func toggleFavorite(_ result: LauncherResult) {
+    func toggleFavorite(_ result: LauncherResult) {
         favorites.toggle(result.id)
         if isQueryBlank {
             rebuildResults()
@@ -347,18 +321,14 @@ extension LauncherModel {
         rebuildResults()
 
         if let reorderedIndex = results.firstIndex(where: { $0.id == selectedResult.id }) {
-            selectedIndex = reorderedIndex
+            selection = ResultSelection(index: reorderedIndex)
         }
     }
 }
 
-// MARK: - Options
+// MARK: - Options menu
 
 extension LauncherModel {
-    var hasOptionsForSelection: Bool {
-        selectedResult.map { !options(for: $0).isEmpty } ?? false
-    }
-
     func toggleOptions() {
         if optionsMenu != nil {
             closeOptions()
@@ -381,213 +351,16 @@ extension LauncherModel {
         closeOptions()
         perform(action, on: result)
     }
-
-    private func options(for result: LauncherResult) -> [ResultOption] {
-        let favorite = !isShowingPage && result.canBeFavorite
-            ? [ResultOption.toggleFavorite(isFavorite: isFavorite(result))]
-            : []
-        return switch result.target {
-        case .application(let url):
-            favorite + ApplicationResults.options(for: url)
-        case .url(let url):
-            favorite + ResultOption.options(for: url)
-        case .extensionCommand(let extensionID, _):
-            favorite
-                + settingsOptions(forExtension: extensionID)
-                + [ExtensionResults.uninstallOption(forExtension: extensionID)]
-        case .extensionItem(let item):
-            extensionResults.options(for: item)
-        case .extensionListing(let listing):
-            extensions.busyExtensionIDs.contains(listing.id) ? [] : ExtensionResults.options(
-                for: listing,
-                isUpdateAvailable: extensions.isUpdateAvailable(for: listing.id),
-                isShowingPermissions: listingIDShowingPermissions == listing.id
-            ) + settingsOptions(forExtension: listing.id)
-        case .clipboardEntry(let entry):
-            ClipboardResults.options(for: entry)
-        case .terminal:
-            terminalSession.map(TerminalResults.options) ?? favorite
-        case .savedCommand(let command):
-            favorite + SavedCommandResults.options(for: command)
-        case .saveCommand:
-            []
-        case .settings, .extensions, .clipboardHistory, .newSavedCommand, .copy, .reloadExchangeRates, .checkForUpdates, .update:
-            favorite
-        }
-    }
-
-    private func settingsOptions(forExtension id: String) -> [ResultOption] {
-        guard let installedExtension = extensions.installedExtension(withID: id),
-              installedExtension.hasSettingsPage else { return [] }
-        return [ExtensionResults.settingsOption(forExtension: id)]
-    }
-
-    private func perform(_ action: ResultOption.Action, on result: LauncherResult) {
-        switch action {
-        case .toggleFavorite:
-            toggleFavorite(result)
-        case .showInFinder(let url):
-            workspace.showInFinder(url)
-            dismiss()
-        case .copy(let text):
-            clipboardHistory.copy(text)
-            dismiss()
-        case .extensionAction(let action):
-            perform(action)
-        case .openExtensionSettings(let id):
-            openExtensionSettings(id)
-        case .openFolder(let url, let application):
-            workspace.open(url, inApplication: application)
-            dismiss()
-        case .leaveTerminal:
-            show(.home)
-        case .stopTerminalProgram:
-            terminalSession?.stopProgram()
-        case .clearTerminal:
-            terminalSession?.clear()
-        case .newSavedCommand(let command):
-            openNewSavedCommand(command)
-        case .deleteSavedCommand(let command):
-            deleteSavedCommand(command)
-        case .moveToTrash(let url):
-            moveToTrash(url, name: result.title)
-        case .pasteClipboardEntry(let entry):
-            copy(entry, pastes: true)
-        case .copyClipboardEntry(let entry):
-            copy(entry, pastes: false)
-        case .removeClipboardEntry(let entry):
-            clipboardHistory.remove(entry)
-        case .installExtension(let listing):
-            installOrUpdate(listing)
-        case .togglePermissions(let listing):
-            togglePermissions(of: listing)
-        case .uninstallExtension(let id):
-            extensions.uninstall(id)
-            // The Extensions page shows the error itself.
-            errorMessage = isShowingExtensions ? nil : extensions.errorMessage
-        }
-    }
-
-    private func moveToTrash(_ applicationURL: URL, name: String) {
-        Task {
-            do {
-                try await workspace.moveToTrash(applicationURL)
-                applications.remove(applicationURL)
-            } catch CocoaError.userCancelled {
-                // macOS asked for a password or a confirmation, and the person refused.
-            } catch {
-                errorMessage = "Couldn’t move “\(name)” to the Trash. \(error.localizedDescription)"
-            }
-        }
-    }
 }
 
-// MARK: - Running results
+// MARK: - Clipboard history
 
 extension LauncherModel {
-    func runSelected() {
-        if optionsMenu != nil {
-            chooseSelectedOption()
-        } else if isSettingsButtonSelected {
-            openSettings()
-        } else if let selectedExtensionButton, let listing = selectedExtensionListing {
-            press(selectedExtensionButton, of: listing)
-        } else if let imagePreview {
-            copy(imagePreview.entry, pastes: true)
-        } else if commandSession?.isWaitingForReturn == true {
-            runWaitingCommand()
-        } else if let selectedResult {
-            run(selectedResult)
-        }
+    var imagePreview: ClipboardImagePreview? {
+        imagePreviewer.preview
     }
 
-    private func run(_ result: LauncherResult) {
-        switch result.target {
-        case .application(let url):
-            workspace.openApplication(at: url)
-            dismiss()
-        case .url(let url):
-            workspace.open(url)
-            dismiss()
-        case .extensionItem(let item):
-            perform(item.action)
-        case .clipboardEntry(let entry):
-            if entry.image == nil {
-                copy(entry, pastes: true)
-            } else {
-                openImagePreview(of: entry)
-            }
-        case .copy(let text):
-            clipboardHistory.copy(text)
-            dismiss()
-        case .settings:
-            openSettings()
-        case .extensions:
-            openExtensions()
-        case .clipboardHistory:
-            openClipboardHistory()
-        case .terminal:
-            openTerminal()
-        case .savedCommand(let command):
-            runSavedCommand(command)
-        case .newSavedCommand:
-            openNewSavedCommand()
-        case .saveCommand(let command):
-            saveCommand(command)
-        case .extensionCommand(let extensionID, let commandID):
-            runExtensionCommand(extensionID: extensionID, commandID: commandID)
-        case .extensionListing(let listing):
-            installOrUpdate(listing)
-        case .reloadExchangeRates:
-            calculations.reloadExchangeRates()
-        case .checkForUpdates:
-            Task { await updater.checkForUpdates() }
-        case .update:
-            installUpdate()
-        }
-    }
-
-    func installUpdate() {
-        if updater.canInstallUpdate {
-            Task { await updater.installUpdate() }
-        } else if let pageURL = updater.release?.pageURL {
-            workspace.open(pageURL)
-            dismiss()
-        }
-    }
-
-    var isShowingUpdateNotice: Bool {
-        updater.hasUnseenUpdate && !isShowingPage
-    }
-
-    func openChangelog() {
-        workspace.open(updater.changelogURL)
-        dismiss()
-    }
-
-    private func perform(_ action: ExtensionAction) {
-        if var session = commandSession {
-            session.isFinished = true
-            page = .extensionCommand(session)
-        }
-        dismiss()
-        switch action {
-        case .open(let target, let application):
-            guard let url = ExtensionAction.url(forTarget: target) else { return }
-            if let application {
-                workspace.open(url, inApplication: application)
-            } else {
-                workspace.open(url)
-            }
-        case .copy(let text):
-            clipboardHistory.copy(text)
-        case .paste(let text):
-            clipboardHistory.copy(text)
-            workspace.pasteIntoFocusedField()
-        }
-    }
-
-    private func copy(_ entry: ClipboardHistory.Entry, pastes: Bool) {
+    func copy(_ entry: ClipboardHistory.Entry, pastes: Bool) {
         switch entry.content {
         case .text(let text):
             clipboardHistory.copy(text, source: entry.source)
@@ -609,32 +382,20 @@ extension LauncherModel {
         }
     }
 
-    private func openImagePreview(of entry: ClipboardHistory.Entry) {
+    func openImagePreview(of entry: ClipboardHistory.Entry) {
         errorMessage = nil
-        imagePreview = ClipboardImagePreview(entry: entry)
-        imagePreviewTask = Task {
-            let image = await clipboardHistory.preview(of: entry, fitting: ClipboardImagePreview.size)
-            guard !Task.isCancelled else { return }
-            if let image {
-                imagePreview?.image = image
-            } else {
-                showUnreadableImageError()
-            }
-        }
+        imagePreviewer.open(entry)
     }
 
     func closeImagePreview() {
-        imagePreviewTask?.cancel()
-        imagePreviewTask = nil
-        guard imagePreview != nil else { return }
-        imagePreview = nil
+        imagePreviewer.close()
     }
 
     /// Something else may be copied while the image is shown, which moves it to another row.
     private func followPreviewedImage() {
         guard let imagePreview else { return }
         if let index = results.firstIndex(where: { $0.target == .clipboardEntry(imagePreview.entry) }) {
-            selectedIndex = index
+            selection = ResultSelection(index: index)
         } else {
             closeImagePreview()
         }
@@ -652,233 +413,10 @@ extension LauncherModel {
         }
     }
 
-    func deleteSelected() {
-        closeOptions()
-        if isShowingExtensions {
-            uninstallSelectedExtension()
-        } else if isShowingClipboardHistory {
-            removeSelectedClipboardEntry()
-        }
-    }
-
     @discardableResult
     func removeSelectedClipboardEntry() -> Bool {
         guard case .clipboardEntry(let entry) = selectedResult?.target else { return false }
         clipboardHistory.remove(entry)
         return true
-    }
-}
-
-// MARK: - Terminal
-
-extension LauncherModel {
-    func openTerminal(with command: String = "") {
-        show(.terminal(terminal))
-        terminal.start()
-        terminal.type(command)
-    }
-
-    /// The view calls this once the search field shows the query. A query that changes while the field still reports
-    /// it would leave the `>` in the field.
-    func openTerminalIfRequested() {
-        guard case .home = page, query.first == ">" else { return }
-        openTerminal(with: String(query.dropFirst().drop(while: \.isWhitespace)))
-    }
-
-    private func closeTerminal(showing message: String?) {
-        guard isShowingTerminal else { return }
-        show(.home)
-        errorMessage = message
-    }
-}
-
-// MARK: - Saved commands
-
-extension LauncherModel {
-    private func openNewSavedCommand(_ command: String = "") {
-        show(.newSavedCommand)
-        query = command
-    }
-
-    private func saveCommand(_ command: String) {
-        savedCommands.add(command)
-        let id = LauncherResult.savedCommand(command).id
-        favorites.add(id)
-        show(.home)
-        selectedIndex = results.firstIndex { $0.id == id } ?? 0
-    }
-
-    private func deleteSavedCommand(_ command: String) {
-        savedCommands.remove(command)
-        favorites.remove(LauncherResult.savedCommand(command).id)
-        rebuildResults()
-    }
-
-    /// The terminal can run only one program, which would take the command for its own input.
-    private func runSavedCommand(_ command: String) {
-        guard !terminal.isRunningProgram else {
-            errorMessage = "“\(terminal.programName ?? "A program")” still runs in Quick Terminal. "
-                + "End it to run “\(command)”."
-            return
-        }
-        show(.terminal(terminal))
-        terminal.run(command)
-    }
-}
-
-// MARK: - Extensions
-
-extension LauncherModel {
-    var selectedExtensionListing: ExtensionManager.Listing? {
-        guard case .extensionListing(let listing) = selectedResult?.target else { return nil }
-        return listing
-    }
-
-    func togglePermissions(of listing: ExtensionManager.Listing) {
-        listingIDShowingPermissions = listingIDShowingPermissions == listing.id ? nil : listing.id
-    }
-
-    @discardableResult
-    func moveExtensionButtonSelection(by offset: Int) -> Bool {
-        let buttons = extensionButtons(of: selectedExtensionListing)
-        // The row itself comes before its first button.
-        let currentPosition = selectedExtensionButton.flatMap(buttons.firstIndex) ?? -1
-        let nextPosition = currentPosition + offset
-        guard !buttons.isEmpty, nextPosition >= -1 else { return false }
-        selectedExtensionButton = nextPosition == -1 ? nil : buttons[min(nextPosition, buttons.count - 1)]
-        return true
-    }
-
-    private func extensionButtons(of listing: ExtensionManager.Listing?) -> [ExtensionButton] {
-        guard let listing, !extensions.busyExtensionIDs.contains(listing.id) else { return [] }
-        guard listing.isInstalled else { return [.permissions, .install] }
-        guard extensions.isUpdateAvailable(for: listing.id) else { return [.permissions, .uninstall] }
-        let isConfirming = listing.needsApproval && listingIDShowingPermissions == listing.id
-        return isConfirming ? [.permissions, .uninstall, .install] : [.permissions, .install, .uninstall]
-    }
-
-    private func press(_ button: ExtensionButton, of listing: ExtensionManager.Listing) {
-        switch button {
-        case .permissions: togglePermissions(of: listing)
-        case .install: installOrUpdate(listing)
-        case .uninstall: uninstallSelectedExtension()
-        }
-    }
-
-    func applicationName(for bundleIdentifier: String) -> String? {
-        workspace.name(ofApplication: bundleIdentifier)
-    }
-
-    func refreshExtensionCatalog() {
-        Task {
-            await extensions.refreshCatalog()
-            reloadExtensionResults()
-        }
-    }
-
-    @discardableResult
-    func uninstallSelectedExtension() -> Bool {
-        guard let listing = selectedExtensionListing,
-              listing.isInstalled,
-              !extensions.busyExtensionIDs.contains(listing.id) else { return false }
-        extensions.uninstall(listing.id)
-        return true
-    }
-
-    func runExtensionCommand(extensionID: String, commandID: String) {
-        guard let installedExtension = extensions.installedExtension(withID: extensionID),
-              let command = installedExtension.manifest.commands.first(where: { $0.id == commandID }) else { return }
-
-        guard extensions.settings.isComplete(for: installedExtension) else {
-            openExtensionSettings(extensionID)
-            return
-        }
-
-        let icon = extensionResults.image(for: installedExtension.manifest.icon)
-        let session = ExtensionCommandSession(command: command, installedExtension: installedExtension, icon: icon)
-        show(.extensionCommand(session))
-
-        guard !session.isLive else { return }
-        Task { await run(session) }
-    }
-
-    /// Whether the items still belong to the text before the last keystroke. They stay visible so the list does not
-    /// flicker, but cannot be chosen.
-    private var isShowingOutdatedItems: Bool {
-        commandSession.map { $0.isLive && $0.isLoading } ?? false
-    }
-
-    /// Whether the open live command runs for the typed text only when the person presses Return.
-    var runsCommandOnReturn: Bool {
-        guard let session = commandSession, session.isLive else { return false }
-        return extensions.settings.trigger(ofExtension: session.installedExtension.id) == .returnKey
-    }
-
-    /// Runs a live command for the typed text once the person pauses, or lets it wait for Return.
-    private func refreshLiveCommand() {
-        liveCommandTask?.cancel()
-        guard var session = commandSession, session.isLive else { return }
-
-        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        session.isWaitingForReturn = runsCommandOnReturn && !text.isEmpty
-        session.isLoading = !session.isWaitingForReturn && !text.isEmpty
-        session.errorMessage = nil
-        if !session.isLoading {
-            session.items = []
-        }
-        page = .extensionCommand(session)
-
-        guard session.isLoading else { return }
-        liveCommandTask = Task {
-            try? await Task.sleep(for: session.liveDelay)
-            guard !Task.isCancelled else { return }
-            await run(session, query: text)
-        }
-    }
-
-    private func runWaitingCommand() {
-        guard var session = commandSession else { return }
-        session.isWaitingForReturn = false
-        session.isLoading = true
-        page = .extensionCommand(session)
-        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        liveCommandTask = Task { await run(session, query: text) }
-    }
-
-    private func run(_ session: ExtensionCommandSession, query: String? = nil) async {
-        let outcome = await ExtensionRuntime.run(
-            session.commandID,
-            in: session.installedExtension,
-            query: query,
-            sender: .posting(
-                with: session.installedExtension.settings,
-                values: extensions.settings.values(for: session.installedExtension)
-            )
-        )
-        // The person may have typed more, gone back, or run another command in the meantime.
-        guard !Task.isCancelled, commandSession?.id == session.id else { return }
-
-        var session = session
-        switch outcome {
-        case .success(let items):
-            session.items = extensionResults.items(items, fromExtension: session.installedExtension.id)
-        case .failure(let error):
-            session.items = []
-            session.errorMessage = error.localizedDescription
-        }
-        session.isLoading = false
-        page = .extensionCommand(session)
-        rebuildResults()
-    }
-
-    func installOrUpdate(_ listing: ExtensionManager.Listing) {
-        guard !listing.isInstalled || extensions.isUpdateAvailable(for: listing.id) else { return }
-        if listing.needsApproval, listingIDShowingPermissions != listing.id {
-            listingIDShowingPermissions = listing.id
-            return
-        }
-        listingIDShowingPermissions = nil
-        selectedExtensionButton = nil
-        Task { await extensions.install(listing.id) }
     }
 }

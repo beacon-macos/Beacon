@@ -57,6 +57,7 @@ nonisolated enum Calculator {
             "log2": { log2($0) },
             "exp": { exp($0) }
         ]
+        private static let largestFactorialOperand = 170.0
         private static let constants: [String: Double] = ["pi": .pi, "π": .pi, "e": M_E]
         private static let spaceGroupingSeparators: Set<Character> = [" ", "\u{00A0}", "\u{202F}", "'", "’", "_"]
 
@@ -124,12 +125,17 @@ nonisolated enum Calculator {
                     value /= 100
                     isPercentage = true
                 } else {
-                    guard value >= 0, value <= 170, value.rounded() == value else { return nil }
-                    value = (1...max(1, Int(value))).reduce(1) { $0 * Double($1) }
+                    guard let factorial = Self.factorial(of: value) else { return nil }
+                    value = factorial
                     isPercentage = false
                 }
             }
             return (value, isPercentage)
+        }
+
+        private static func factorial(of value: Double) -> Double? {
+            guard (0...largestFactorialOperand).contains(value), value.rounded() == value else { return nil }
+            return (1...max(1, Int(value))).reduce(1) { $0 * Double($1) }
         }
 
         private mutating func parsePrimary() -> Double? {
@@ -160,20 +166,14 @@ nonisolated enum Calculator {
         private mutating func parseNumber() -> Double? {
             var literal = ""
             var hasDecimalSeparator = false
-            while position < characters.count {
-                let character = characters[position]
-                let isGroupingSeparator = character == groupingSeparator
-                    || Self.spaceGroupingSeparators.contains(character)
+            while let character = currentCharacter {
                 if let digit = Calculator.digit(character) {
                     literal.append(digit)
-                } else if isGroupingSeparator, !literal.isEmpty, !hasDecimalSeparator,
+                } else if !hasDecimalSeparator, !literal.isEmpty, isGroupingSeparator(character),
                           isGroupOfThreeDigits(after: position) {
                     position += 1
                     continue
-                } else if character == "." || character == ",",
-                          !hasDecimalSeparator,
-                          position + 1 < characters.count,
-                          Calculator.digit(characters[position + 1]) != nil {
+                } else if !hasDecimalSeparator, character == "." || character == ",", isDigit(at: position + 1) {
                     literal.append(".")
                     hasDecimalSeparator = true
                 } else {
@@ -186,23 +186,31 @@ nonisolated enum Calculator {
 
         private mutating func parseName() -> String {
             var name = ""
-            while position < characters.count, characters[position].isLetter {
-                name.append(characters[position])
+            while let character = currentCharacter, character.isLetter {
+                name.append(character)
                 position += 1
             }
-            while !name.isEmpty, position < characters.count, Calculator.digit(characters[position]) != nil {
-                name.append(characters[position])
+            while let character = currentCharacter, !name.isEmpty, Calculator.isDecimalDigit(character) {
+                name.append(character)
                 position += 1
             }
             return name.lowercased()
         }
 
         private func isGroupOfThreeDigits(after index: Int) -> Bool {
-            let group = (index + 1)...(index + 3)
-            guard group.upperBound < characters.count else { return false }
-            guard group.allSatisfy({ Calculator.digit(characters[$0]) != nil }) else { return false }
-            let next = group.upperBound + 1
-            return next == characters.count || Calculator.digit(characters[next]) == nil
+            (index + 1...index + 3).allSatisfy(isDigit) && !isDigit(at: index + 4)
+        }
+
+        private func isGroupingSeparator(_ character: Character) -> Bool {
+            character == groupingSeparator || Self.spaceGroupingSeparators.contains(character)
+        }
+
+        private func isDigit(at index: Int) -> Bool {
+            characters.indices.contains(index) && Calculator.isDecimalDigit(characters[index])
+        }
+
+        private var currentCharacter: Character? {
+            position < characters.count ? characters[position] : nil
         }
 
         private mutating func consume(_ token: String) -> Bool {
@@ -215,9 +223,9 @@ nonisolated enum Calculator {
 
         private mutating func consume(anyOf symbols: String) -> Character? {
             skipWhitespace()
-            guard position < characters.count, symbols.contains(characters[position]) else { return nil }
-            defer { position += 1 }
-            return characters[position]
+            guard let character = currentCharacter, symbols.contains(character) else { return nil }
+            position += 1
+            return character
         }
 
         private mutating func isAtEnd() -> Bool {
@@ -226,7 +234,7 @@ nonisolated enum Calculator {
         }
 
         private mutating func skipWhitespace() {
-            while position < characters.count, characters[position].isWhitespace {
+            while currentCharacter?.isWhitespace == true {
                 position += 1
             }
         }

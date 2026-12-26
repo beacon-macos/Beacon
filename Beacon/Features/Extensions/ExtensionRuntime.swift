@@ -44,7 +44,7 @@ nonisolated enum ExtensionRuntime {
             source: source,
             sourceURL: installedExtension.scriptURL,
             query: query,
-            access: ExtensionAccess(permissions: installedExtension.manifest.permissions ?? ExtensionPermissions()),
+            access: ExtensionAccess(permissions: installedExtension.permissions),
             sender: sender
         )
     }
@@ -69,6 +69,9 @@ nonisolated enum ExtensionRuntime {
         context.exceptionHandler = { _, exception in
             exceptionMessage = exception?.toString() ?? "Unknown error"
         }
+        func throwScriptException() throws {
+            if let exceptionMessage { throw ExtensionError.script(exceptionMessage) }
+        }
 
         var handlers: [String: JSValue] = [:]
         let registerCommand: @convention(block) (String, JSValue) -> Void = { id, handler in
@@ -80,38 +83,46 @@ nonisolated enum ExtensionRuntime {
         )
 
         context.evaluateScript(source, withSourceURL: sourceURL)
-        if let exceptionMessage { throw ExtensionError.script(exceptionMessage) }
+        try throwScriptException()
 
         guard let handler = handlers[commandID], handler.isObject else {
             throw ExtensionError.commandNotFound(commandID)
         }
         let result = handler.call(withArguments: query.map { [$0] } ?? [])
-        if let exceptionMessage { throw ExtensionError.script(exceptionMessage) }
+        try throwScriptException()
         guard let result, !result.isUndefined, !result.isNull else { return [] }
 
-        let json = context.objectForKeyedSubscript("JSON")
-        let encoded = json?.invokeMethod("stringify", withArguments: [result])?.toString()
-        if let exceptionMessage { throw ExtensionError.script(exceptionMessage) }
-        guard let data = encoded?.data(using: .utf8) else {
+        let json = stringify(result)?.toString()
+        try throwScriptException()
+        let items = try decodeItems(from: json, limits: limits)
+        try validateActions(of: items, access: access)
+        return items
+    }
+
+    private static func decodeItems(from json: String?, limits: Limits) throws -> [ExtensionItem] {
+        guard let data = json?.data(using: .utf8) else {
             throw ExtensionError.invalidResult("The command result could not be encoded.")
         }
         guard data.count <= limits.resultSize else {
             throw ExtensionError.invalidResult("The command returned too much data.")
         }
-        let items: [ExtensionItem]
         do {
-            items = Array(try JSONDecoder().decode([ExtensionItem].self, from: data).prefix(limits.itemCount))
+            return Array(try JSONDecoder().decode([ExtensionItem].self, from: data).prefix(limits.itemCount))
         } catch {
             throw ExtensionError.invalidResult(String(describing: error))
         }
+    }
+
+    private static func validateActions(of items: [ExtensionItem], access: ExtensionAccess) throws {
         for item in items {
             try access.validate(item.action, title: item.title)
             for option in item.options ?? [] {
                 try access.validate(option.action, title: option.title)
             }
         }
-        return items
     }
+
+    // MARK: - Host API
 
     private static func installAPI(
         in context: JSContext,
@@ -133,29 +144,16 @@ nonisolated enum ExtensionRuntime {
 
         let readFile: @convention(block) (String) -> Any = { path in
             throwingToScript {
-                guard let path = try access.readablePath(path) else { return NSNull() }
-                let values = try? URL(filePath: path).resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
-                // Reading a pipe or a device could block forever.
-                guard values?.isRegularFile == true, let size = values?.fileSize, size <= limits.fileSize else {
+                guard let text = try contentsOfFile(at: path, access: access, maximumSize: limits.fileSize) else {
                     return NSNull()
                 }
-                return (try? String(contentsOfFile: path, encoding: .utf8)) ?? NSNull()
+                return text
             }
         }
         beacon.setObject(readFile, forKeyedSubscript: "readFile" as NSString)
 
         let querySQLite: @convention(block) (String, String) -> Any = { location, sql in
-            throwingToScript {
-                let location = try SQLiteReader.Location(location)
-                guard let path = try access.readablePath(location.path) else {
-                    throw SQLiteReader.Failure(errorDescription: "\(location.path) does not exist.")
-                }
-                return try SQLiteReader.query(
-                    SQLiteReader.Location(path: path, isImmutable: location.isImmutable),
-                    sql: sql,
-                    timeLimit: limits.seconds
-                )
-            }
+            throwingToScript { try queryDatabase(at: location, sql: sql, access: access, timeLimit: limits.seconds) }
         }
         beacon.setObject(querySQLite, forKeyedSubscript: "querySQLite" as NSString)
 
@@ -164,8 +162,7 @@ nonisolated enum ExtensionRuntime {
                 guard access.permissions.send, let sender else {
                     throw ExtensionError.notPermitted("send data")
                 }
-                guard let json = body.context.objectForKeyedSubscript("JSON").invokeMethod("stringify", withArguments: [body]),
-                      json.isString, let text = json.toString() else {
+                guard let json = stringify(body), json.isString, let text = json.toString() else {
                     throw ExtensionError.request("The data to send must be JSON.")
                 }
                 let response = try sender.waitForResponse(
@@ -176,7 +173,10 @@ nonisolated enum ExtensionRuntime {
         }
         beacon.setObject(post, forKeyedSubscript: "post" as NSString)
         context.setObject(beacon, forKeyedSubscript: "beacon" as NSString)
+        installConsole(in: context)
+    }
 
+    private static func installConsole(in context: JSContext) {
         let log: @convention(block) () -> Void = {
             let message = (JSContext.currentArguments() as? [JSValue] ?? []).map { $0.toString() ?? "" }
             print("[Beacon extension]", message.joined(separator: " "))
@@ -186,6 +186,35 @@ nonisolated enum ExtensionRuntime {
             console.setObject(log, forKeyedSubscript: name as NSString)
         }
         context.setObject(console, forKeyedSubscript: "console" as NSString)
+    }
+
+    private static func contentsOfFile(at path: String, access: ExtensionAccess, maximumSize: Int) throws -> String? {
+        guard let path = try access.readablePath(path) else { return nil }
+        let values = try? URL(filePath: path).resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        // Reading a pipe or a device could block forever.
+        guard values?.isRegularFile == true, let size = values?.fileSize, size <= maximumSize else { return nil }
+        return try? String(contentsOfFile: path, encoding: .utf8)
+    }
+
+    private static func queryDatabase(
+        at location: String,
+        sql: String,
+        access: ExtensionAccess,
+        timeLimit: Double
+    ) throws -> [[String: Any]] {
+        let location = try SQLiteReader.Location(location)
+        guard let path = try access.readablePath(location.path) else {
+            throw SQLiteReader.Failure(errorDescription: "\(location.path) does not exist.")
+        }
+        return try SQLiteReader.query(
+            SQLiteReader.Location(path: path, isImmutable: location.isImmutable),
+            sql: sql,
+            timeLimit: timeLimit
+        )
+    }
+
+    private static func stringify(_ value: JSValue) -> JSValue? {
+        value.context.objectForKeyedSubscript("JSON")?.invokeMethod("stringify", withArguments: [value])
     }
 
     private static func throwingToScript(_ body: () throws -> Any) -> Any {
@@ -210,10 +239,5 @@ nonisolated enum ExtensionRuntime {
               let group = JSContextGetGroup(context.jsGlobalContextRef) else { return false }
         unsafeBitCast(symbol, to: SetTimeLimit.self)(group, seconds, nil, nil)
         return true
-    }
-
-    static func expandingTilde(in path: String) -> String {
-        guard path == "~" || path.hasPrefix("~/") else { return path }
-        return FileManager.default.homeDirectoryForCurrentUser.path + path.dropFirst()
     }
 }

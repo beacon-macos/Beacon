@@ -38,11 +38,7 @@ struct ResultRow: View {
                 }
 
                 if isSelected {
-                    // A symbol, because the font draws "↵" below the middle of the row.
-                    Image(systemName: "return")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(Color.beaconAccent(scheme))
-                        .accessibilityHidden(true)
+                    ReturnSymbol(scheme: scheme)
                 }
             }
             .padding(.vertical, 6)
@@ -50,10 +46,6 @@ struct ResultRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .onContinuousHover { phase in
-            if case .active = phase {
-                onPointerMove()
-            }
-        }
+        .onPointerMove(perform: onPointerMove)
     }
 }

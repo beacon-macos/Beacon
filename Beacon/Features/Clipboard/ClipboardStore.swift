@@ -5,6 +5,11 @@ import Foundation
 actor ClipboardStore {
     typealias Entry = ClipboardHistory.Entry
 
+    private enum FileName {
+        static let index = "Index"
+        static let key = "Key"
+    }
+
     nonisolated static var defaultDirectory: URL {
 #if DEBUG
         URL.applicationSupportDirectory.appending(path: "Beacon/Debug", directoryHint: .isDirectory)
@@ -22,8 +27,8 @@ actor ClipboardStore {
     init(directory: URL, keychain: ClipboardKeychain) {
         self.directory = directory.appending(path: "ClipboardHistory", directoryHint: .isDirectory)
         unencryptedURL = directory.appending(path: "ClipboardHistory.json")
-        indexURL = self.directory.appending(path: "Index")
-        key = ClipboardKey(idURL: self.directory.appending(path: "Key"), keychain: keychain)
+        indexURL = self.directory.appending(path: FileName.index)
+        key = ClipboardKey(idURL: self.directory.appending(path: FileName.key), keychain: keychain)
     }
 
     nonisolated var hasSavedHistory: Bool {
@@ -104,7 +109,7 @@ actor ClipboardStore {
     }
 
     private func removeFiles(notIn entries: [Entry]) {
-        let names = Set(entries.map(\.id.uuidString) + ["Index", "Key"])
+        let names = Set(entries.map(\.id.uuidString) + [FileName.index, FileName.key])
         let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
         for file in files where !names.contains(file.lastPathComponent) {
             try? FileManager.default.removeItem(at: file)

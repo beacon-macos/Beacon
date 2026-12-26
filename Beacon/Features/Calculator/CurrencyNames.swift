@@ -22,49 +22,19 @@ nonisolated struct CurrencyNames: Sendable {
         "ł": "l", "ø": "o", "đ": "d", "ß": "ss", "æ": "ae", "œ": "oe", "ı": "i"
     ]
 
+    private static let stemLength = 4
+
     private typealias Weights = [String: Int]
 
     private var phrases: [String: Weights] = [:]
     private var words: [String: Weights] = [:]
     private var wordsByStem: [String: [String]] = [:]
 
-    /// Loads plural forms only for the preferred languages, because loading them for every language takes seconds.
     init(preferredLanguages: [String]) {
         let codes = Locale.commonISOCurrencyCodes
-        let languages = Set(Locale.availableIdentifiers.compactMap {
-            Locale(identifier: $0).language.languageCode?.identifier
-        })
-        for language in languages {
-            let locale = Locale(identifier: language)
-            for code in codes {
-                if let name = locale.localizedString(forCurrencyCode: code) {
-                    add(name: name, for: code)
-                }
-            }
-        }
-
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .currency
-        for language in Set(preferredLanguages + ["en"]) {
-            let locale = Locale(identifier: language)
-            formatter.locale = locale
-            for code in codes {
-                for count in [1, 2, 5] {
-                    let name = Decimal(count).formatted(
-                        .currency(code: code).presentation(.fullName).precision(.fractionLength(0)).locale(locale)
-                    )
-                    add(name: name.filter { !$0.isNumber }, for: code)
-                }
-                formatter.currencyCode = code
-                add(symbol: formatter.currencySymbol, for: code)
-            }
-        }
-        for identifier in Locale.availableIdentifiers {
-            let locale = Locale(identifier: identifier)
-            if let code = locale.currency?.identifier, let symbol = locale.currencySymbol {
-                add(symbol: symbol, for: code)
-            }
-        }
+        addNamesInEveryLanguage(of: codes)
+        addPluralNamesAndSymbols(of: codes, in: Set(preferredLanguages + ["en"]))
+        addRegionalSymbols()
 
         for code in codes + Self.additionalCodes {
             phrases[Self.normalized(code), default: [:]][code] = 1
@@ -72,7 +42,10 @@ nonisolated struct CurrencyNames: Sendable {
         for (name, code) in Self.colloquialNames {
             add(name: name, for: code)
         }
-        wordsByStem = Dictionary(grouping: words.keys.filter { $0.unicodeScalars.count >= 4 }, by: Self.stem)
+        wordsByStem = Dictionary(
+            grouping: words.keys.filter { $0.unicodeScalars.count >= Self.stemLength },
+            by: Self.stem
+        )
     }
 
     func currency(named name: String, preferring preferredCurrency: String?) -> String? {
@@ -119,6 +92,49 @@ nonisolated struct CurrencyNames: Sendable {
             && query.contains { $0.isLetter || $0.isCurrencySymbol }
     }
 
+    private mutating func addNamesInEveryLanguage(of codes: [String]) {
+        let languages = Set(Locale.availableIdentifiers.compactMap {
+            Locale(identifier: $0).language.languageCode?.identifier
+        })
+        for language in languages {
+            let locale = Locale(identifier: language)
+            for code in codes {
+                if let name = locale.localizedString(forCurrencyCode: code) {
+                    add(name: name, for: code)
+                }
+            }
+        }
+    }
+
+    /// Only for a few languages, because loading the plural forms of every language takes seconds.
+    private mutating func addPluralNamesAndSymbols(of codes: [String], in languages: Set<String>) {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .currency
+        for language in languages {
+            let locale = Locale(identifier: language)
+            formatter.locale = locale
+            for code in codes {
+                for count in [1, 2, 5] {
+                    let name = Decimal(count).formatted(
+                        .currency(code: code).presentation(.fullName).precision(.fractionLength(0)).locale(locale)
+                    )
+                    add(name: name.filter { !$0.isNumber }, for: code)
+                }
+                formatter.currencyCode = code
+                add(symbol: formatter.currencySymbol, for: code)
+            }
+        }
+    }
+
+    private mutating func addRegionalSymbols() {
+        for identifier in Locale.availableIdentifiers {
+            let locale = Locale(identifier: identifier)
+            if let code = locale.currency?.identifier, let symbol = locale.currencySymbol {
+                add(symbol: symbol, for: code)
+            }
+        }
+    }
+
     private mutating func add(name: String, for code: String) {
         let phrase = Self.normalized(name)
         guard !phrase.isEmpty else { return }
@@ -144,14 +160,14 @@ nonisolated struct CurrencyNames: Sendable {
             return weights
         }
         let scalars = Array(word.unicodeScalars)
-        guard scalars.count >= 4 else { return [:] }
+        guard scalars.count >= Self.stemLength else { return [:] }
 
         var longestSharedPrefix = 0
         var weights: Weights = [:]
         for candidate in wordsByStem[Self.stem(word)] ?? [] {
             let candidateScalars = Array(candidate.unicodeScalars)
             let sharedPrefix = zip(scalars, candidateScalars).prefix { $0 == $1 }.count
-            guard sharedPrefix >= 4,
+            guard sharedPrefix >= Self.stemLength,
                   scalars.count - sharedPrefix <= 3,
                   candidateScalars.count - sharedPrefix <= 2,
                   sharedPrefix >= longestSharedPrefix else { continue }
@@ -183,6 +199,6 @@ nonisolated struct CurrencyNames: Sendable {
     }
 
     private static func stem(_ word: String) -> String {
-        String(String.UnicodeScalarView(word.unicodeScalars.prefix(4)))
+        String(String.UnicodeScalarView(word.unicodeScalars.prefix(stemLength)))
     }
 }

@@ -1,5 +1,4 @@
 import AppKit
-import SwiftUI
 
 @MainActor
 final class SetupWindowController: NSWindowController {
@@ -17,9 +16,7 @@ final class SetupWindowController: NSWindowController {
         window.onKeyDown = model.handleKeyDown
 
         super.init(window: window)
-        let content = NSHostingController(rootView: SetupView(model: model, appearance: appearance))
-        content.sizingOptions = .preferredContentSize
-        window.contentViewController = content
+        window.setContent(SetupView(model: model, appearance: appearance))
     }
 
     required init?(coder: NSCoder) {
@@ -28,10 +25,7 @@ final class SetupWindowController: NSWindowController {
 
     func show() {
         guard let window else { return }
-        if !window.isVisible {
-            window.layoutIfNeeded()
-            window.center()
-        }
+        window.centerIfHidden()
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
     }

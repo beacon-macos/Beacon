@@ -24,10 +24,8 @@ nonisolated final class PseudoTerminal: Sendable {
         // Only calls that are safe between fork and exec may run in the child, so everything is prepared here.
         let path = strdup(executableURL.path)
         let directoryPath = strdup(directory.path)
-        var argumentPointers: [UnsafeMutablePointer<CChar>?] = arguments.map { strdup($0) }
-        argumentPointers.append(nil)
-        var environmentPointers: [UnsafeMutablePointer<CChar>?] = environment.map { strdup("\($0)=\($1)") }
-        environmentPointers.append(nil)
+        var argumentPointers = Self.nullTerminatedCStrings(arguments)
+        var environmentPointers = Self.nullTerminatedCStrings(environment.map { "\($0)=\($1)" })
         defer {
             free(path)
             free(directoryPath)
@@ -60,24 +58,36 @@ nonisolated final class PseudoTerminal: Sendable {
         state = Mutex(State(descriptor: descriptor))
     }
 
+    private static func nullTerminatedCStrings(_ strings: [String]) -> [UnsafeMutablePointer<CChar>?] {
+        strings.map { strdup($0) } + [nil]
+    }
+
     func start(onOutput: @escaping @Sendable (Data) -> Void, onExit: @escaping @Sendable (Int32) -> Void) {
         guard let descriptor = state.withLock({ $0.descriptor }) else { return }
         Thread.detachNewThread { [self] in
-            var buffer = [UInt8](repeating: 0, count: 65_536)
-            while true {
-                let count = read(descriptor, &buffer, buffer.count)
-                if count > 0 {
-                    onOutput(Data(buffer[..<count]))
-                } else if count == 0 || errno != EINTR {
-                    break
-                }
-            }
+            Self.readOutput(from: descriptor, onOutput: onOutput)
             onExit(waitForExit())
-            writeQueue.async { [self] in
-                state.withLock { state in
-                    state.descriptor.map { _ = close($0) }
-                    state.descriptor = nil
-                }
+            closeAfterPendingWrites()
+        }
+    }
+
+    private static func readOutput(from descriptor: Int32, onOutput: (Data) -> Void) {
+        var buffer = [UInt8](repeating: 0, count: 65_536)
+        while true {
+            let count = read(descriptor, &buffer, buffer.count)
+            if count > 0 {
+                onOutput(Data(buffer[..<count]))
+            } else if count == 0 || errno != EINTR {
+                return
+            }
+        }
+    }
+
+    private func closeAfterPendingWrites() {
+        writeQueue.async { [self] in
+            state.withLock { state in
+                state.descriptor.map { _ = close($0) }
+                state.descriptor = nil
             }
         }
     }
@@ -113,9 +123,7 @@ nonisolated final class PseudoTerminal: Sendable {
             guard proc_pidinfo(processIdentifier, PROC_PIDVNODEPATHINFO, 0, &information, size) == size else {
                 return nil
             }
-            let path = withUnsafeBytes(of: &information.pvi_cdir.vip_path) {
-                String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self)
-            }
+            let path = withUnsafeBytes(of: &information.pvi_cdir.vip_path, Self.nullTerminatedText)
             return path.isEmpty ? nil : URL(filePath: path, directoryHint: .isDirectory)
         }
     }
@@ -126,10 +134,12 @@ nonisolated final class PseudoTerminal: Sendable {
         var information = kinfo_proc()
         var size = MemoryLayout<kinfo_proc>.size
         guard sysctl(&request, u_int(request.count), &information, &size, nil, 0) == 0, size > 0 else { return nil }
-        let name = withUnsafeBytes(of: &information.kp_proc.p_comm) {
-            String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self)
-        }
+        let name = withUnsafeBytes(of: &information.kp_proc.p_comm, nullTerminatedText)
         return name.isEmpty ? nil : name
+    }
+
+    private static func nullTerminatedText(in bytes: UnsafeRawBufferPointer) -> String {
+        String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
     }
 
     func send(signal: Int32, toGroup group: pid_t) {
@@ -152,8 +162,12 @@ nonisolated final class PseudoTerminal: Sendable {
             state.isFinished = true
             var status: Int32 = 0
             waitpid(processIdentifier, &status, 0)
-            let signal = status & 0x7F
-            return signal == 0 ? (status >> 8) & 0xFF : 128 + signal
+            return Self.exitCode(fromStatus: status)
         }
+    }
+
+    private static func exitCode(fromStatus status: Int32) -> Int32 {
+        let signal = status & 0x7F
+        return signal == 0 ? (status >> 8) & 0xFF : 128 + signal
     }
 }

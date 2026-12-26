@@ -94,15 +94,15 @@ struct CalculatorTests {
             ("100 lira in usd", 100, "TRY", "USD")
         ]
         for (query, amount, source, target) in cases {
-            let conversion = CurrencyConversion.parse(query, names: Self.names, localCurrency: "CZK", locale: Self.english)
-            #expect(conversion == CurrencyConversion(amount: amount, source: source, target: target), "\(query)")
+            let expected = CurrencyConversion(amount: amount, source: source, target: target)
+            #expect(conversion(of: query, localCurrency: "CZK") == expected, "\(query)")
         }
     }
 
     @Test func sharedNamesPreferTheLocalCurrency() {
-        let swedish = CurrencyConversion.parse("100 kr in usd", names: Self.names, localCurrency: "CZK", locale: Self.english)
-        let norwegian = CurrencyConversion.parse("100 kr in usd", names: Self.names, localCurrency: "NOK", locale: Self.english)
-        let czech = CurrencyConversion.parse("100 usd в кронах", names: Self.names, localCurrency: "CZK", locale: Self.english)
+        let swedish = conversion(of: "100 kr in usd", localCurrency: "CZK")
+        let norwegian = conversion(of: "100 kr in usd", localCurrency: "NOK")
+        let czech = conversion(of: "100 usd в кронах", localCurrency: "CZK")
 
         #expect(swedish?.source == "SEK")
         #expect(norwegian?.source == "NOK")
@@ -110,11 +110,12 @@ struct CalculatorTests {
     }
 
     @Test func conversionWithoutTargetUsesTheLocalCurrency() {
-        let conversion = CurrencyConversion.parse("100 eur", names: Self.names, localCurrency: "CZK", locale: Self.english)
-
-        #expect(conversion == CurrencyConversion(amount: 100, source: "EUR", target: "CZK"))
-        #expect(CurrencyConversion.parse("100 czk", names: Self.names, localCurrency: "CZK", locale: Self.english) == nil)
-        #expect(CurrencyConversion.parse("100 eur", names: Self.names, localCurrency: nil, locale: Self.english) == nil)
+        #expect(
+            conversion(of: "100 eur", localCurrency: "CZK")
+                == CurrencyConversion(amount: 100, source: "EUR", target: "CZK")
+        )
+        #expect(conversion(of: "100 czk", localCurrency: "CZK") == nil)
+        #expect(conversion(of: "100 eur", localCurrency: nil) == nil)
     }
 
     @Test func searchesThatMentionNumbersAreNotConversions() {
@@ -123,7 +124,7 @@ struct CalculatorTests {
         ]
         for query in searches {
             #expect(
-                CurrencyConversion.parse(query, names: Self.names, localCurrency: "CZK", locale: Self.english) == nil,
+                conversion(of: query, localCurrency: "CZK") == nil,
                 "\(query)"
             )
         }
@@ -198,5 +199,9 @@ struct CalculatorTests {
         try Self.rates.write(to: feedURL, atomically: true, encoding: .utf8)
         model.runSelected()
         try await waitUntil { model.results.first?.title == "2 USD = 80.00 UAH" }
+    }
+
+    private func conversion(of query: String, localCurrency: String?) -> CurrencyConversion? {
+        CurrencyConversion.parse(query, names: Self.names, localCurrency: localCurrency, locale: Self.english)
     }
 }
