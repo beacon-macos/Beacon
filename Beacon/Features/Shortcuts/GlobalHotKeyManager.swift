@@ -5,6 +5,9 @@ import Foundation
 
 @MainActor
 final class GlobalHotKeyManager {
+    private static let hotKeyID = EventHotKeyID(signature: OSType(0x42434E31), id: 1) // "BCN1"
+    private static let modifierPollInterval: TimeInterval = 1.0 / 60.0
+
     var onPressed: (() -> Void)?
 
     private var hotKey: EventHotKeyRef?
@@ -12,7 +15,7 @@ final class GlobalHotKeyManager {
     private var modifierPollTimer: Timer?
     private var previousKeyDownEventCount: UInt32 = 0
     private var doubleModifierDetector = DoubleModifierPressDetector()
-    private var monitoredDoubleModifier: KeyboardShortcut.DoubleTapModifier?
+    private var monitoredDoubleModifier: KeyboardShortcut.Modifier?
 
     init() {
         var eventType = EventTypeSpec(
@@ -45,65 +48,55 @@ final class GlobalHotKeyManager {
         removeShortcutRegistration()
 
         if let modifier = shortcut.doubleTapModifier {
-            return registerDoubleModifier(modifier)
+            startMonitoringDoubleTap(of: modifier)
+            return nil
         }
 
-        let signature = OSType(0x42434E31) // "BCN1"
-        let identifier = EventHotKeyID(signature: signature, id: 1)
         let status = RegisterEventHotKey(
             shortcut.keyCode,
             shortcut.modifiers,
-            identifier,
+            Self.hotKeyID,
             GetApplicationEventTarget(),
             0,
             &hotKey
         )
 
-        guard status == noErr else {
-            return "That shortcut is already used by macOS or another app."
-        }
-        return nil
+        return status == noErr ? nil : "That shortcut is already used by macOS or another app."
     }
 
-    private func registerDoubleModifier(_ modifier: KeyboardShortcut.DoubleTapModifier) -> String? {
+    private func startMonitoringDoubleTap(of modifier: KeyboardShortcut.Modifier) {
         monitoredDoubleModifier = modifier
-        previousKeyDownEventCount = CGEventSource.counterForEventType(
-            .combinedSessionState,
-            eventType: .keyDown
-        )
+        previousKeyDownEventCount = Self.keyDownEventCount
 
-        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: Self.modifierPollInterval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.pollModifierState()
             }
         }
         modifierPollTimer = timer
         RunLoop.main.add(timer, forMode: .common)
-        return nil
     }
 
     private func pollModifierState() {
-        let keyDownEventCount = CGEventSource.counterForEventType(
-            .combinedSessionState,
-            eventType: .keyDown
-        )
+        let keyDownEventCount = Self.keyDownEventCount
         if keyDownEventCount != previousKeyDownEventCount {
             doubleModifierDetector.reset()
             previousKeyDownEventCount = keyDownEventCount
         }
         guard let modifier = monitoredDoubleModifier else { return }
 
-        let flags = CGEventSource.flagsState(.combinedSessionState)
-        let relevantFlags: CGEventFlags = [.maskCommand, .maskAlternate, .maskControl, .maskShift, .maskSecondaryFn]
-        let deviceFlags = flags.intersection(relevantFlags)
-        var otherModifiers = deviceFlags
-        otherModifiers.remove(modifier.cgEventFlag)
-        let triggered = doubleModifierDetector.flagsChanged(
-            modifierIsPressed: deviceFlags.contains(modifier.cgEventFlag),
-            hasOtherModifiers: !otherModifiers.isEmpty,
+        let pressedModifiers = CGEventSource.flagsState(.combinedSessionState)
+            .intersection([.maskCommand, .maskAlternate, .maskControl, .maskShift, .maskSecondaryFn])
+        let isDoubleTap = doubleModifierDetector.flagsChanged(
+            modifierIsPressed: pressedModifiers.contains(modifier.cgEventFlag),
+            hasOtherModifiers: !pressedModifiers.subtracting(modifier.cgEventFlag).isEmpty,
             timestamp: ProcessInfo.processInfo.systemUptime
         )
-        if triggered { onPressed?() }
+        if isDoubleTap { onPressed?() }
+    }
+
+    private static var keyDownEventCount: UInt32 {
+        CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown)
     }
 
     private func removeShortcutRegistration() {

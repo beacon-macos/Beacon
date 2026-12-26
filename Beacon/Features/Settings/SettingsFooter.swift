@@ -49,12 +49,16 @@ struct SettingsFooter: View {
         case .manageExtensions, .extensionSettings: "open"
         case .extensionSetting, .saveExtensionSetting: "save"
         case .removeExtensionSetting: "remove"
-        case .clipboardHistory: model.clipboardHistory.isEnabled ? "turn off" : "turn on"
+        case .clipboardHistory: KeyHint.switchAction(isOn: model.clipboardHistory.isEnabled)
         case .clearClipboardHistory: "clear"
-        case .automaticUpdates: model.updater.automaticallyInstallsUpdates ? "turn off" : "turn on"
-        case .openAtLogin: model.loginItem.isEnabled ? "turn off" : "turn on"
-        case .update:
-            if model.updater.release == nil { "check" } else if model.updater.canInstallUpdate { "update" } else { "download" }
+        case .automaticUpdates: KeyHint.switchAction(isOn: model.updater.automaticallyInstallsUpdates)
+        case .openAtLogin: KeyHint.switchAction(isOn: model.loginItem.isEnabled)
+        case .update: updateAction
         }
+    }
+
+    private var updateAction: String {
+        guard model.updater.release != nil else { return "check" }
+        return model.updater.canInstallUpdate ? "update" : "download"
     }
 }

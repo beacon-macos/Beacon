@@ -56,13 +56,15 @@ struct ExtensionResults {
                 action: .extensionAction(option.action)
             )
         }
-        if case .paste(let text) = item.action {
+        switch item.action {
+        case .open(let target, _):
+            guard let url = ExtensionAction.url(forTarget: target) else { return customOptions }
+            return customOptions + ResultOption.options(for: url)
+        case .paste(let text):
             return customOptions + [ResultOption(title: "Copy", symbolName: "doc.on.doc", action: .copy(text))]
-        }
-        guard case .open(let target, _) = item.action, let url = ExtensionAction.url(forTarget: target) else {
+        case .copy:
             return customOptions
         }
-        return customOptions + ResultOption.options(for: url)
     }
 
     static func options(
@@ -106,7 +108,7 @@ struct ExtensionResults {
         if let bundleIdentifier = icon?.app, let image = workspace.icon(forApplication: bundleIdentifier) {
             return image
         }
-        guard let path = icon?.file.map(ExtensionRuntime.expandingTilde),
+        guard let path = icon?.file.map({ ExtensionAccess.expandingTilde(in: $0) }),
               FileManager.default.fileExists(atPath: path) else { return nil }
         return workspace.icon(forFile: path)
     }

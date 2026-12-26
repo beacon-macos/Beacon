@@ -62,6 +62,13 @@ nonisolated struct ExtensionAccess: Sendable {
     }
 
     func expandingTilde(in path: String) -> String {
+        Self.expandingTilde(in: path, homeDirectory: homeDirectory)
+    }
+
+    static func expandingTilde(
+        in path: String,
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> String {
         guard path == "~" || path.hasPrefix("~/") else { return path }
         return homeDirectory.path + path.dropFirst()
     }

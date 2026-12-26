@@ -74,26 +74,30 @@ struct ExtensionPermissionsView: View {
                 VStack(alignment: .leading, spacing: 5) {
                     ForEach(values, id: \.self) { value in
                         let description = describe(value)
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Text(description.name)
-                                .foregroundStyle(Color.beaconInk(scheme))
-                                .layoutPriority(1)
-                            if !description.detail.isEmpty {
-                                Text(description.detail)
-                                    .foregroundStyle(Color.beaconMuted(scheme))
-                                    .truncationMode(.middle)
-                            }
-                            if listing.addedPermissions.contains(value) {
-                                BeaconTag(title: "new", scheme: scheme)
-                            }
-                        }
-                        .lineLimit(1)
-                        .help(value)
-                        .accessibilityElement(children: .combine)
+                        row(for: value, name: description.name, detail: description.detail)
                     }
                 }
             }
             .font(.beacon(11.5))
         }
+    }
+
+    private func row(for value: String, name: String, detail: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(name)
+                .foregroundStyle(Color.beaconInk(scheme))
+                .layoutPriority(1)
+            if !detail.isEmpty {
+                Text(detail)
+                    .foregroundStyle(Color.beaconMuted(scheme))
+                    .truncationMode(.middle)
+            }
+            if listing.addedPermissions.contains(value) {
+                BeaconTag(title: "new", scheme: scheme)
+            }
+        }
+        .lineLimit(1)
+        .help(value)
+        .accessibilityElement(children: .combine)
     }
 }

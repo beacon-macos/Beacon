@@ -49,10 +49,8 @@ final class SetupModel {
     }
 
     func moveSelection(by offset: Int) {
-        let controls = SetupControl.allCases
-        let index = controls.firstIndex(of: selectedControl)! + offset
-        guard controls.indices.contains(index) else { return }
-        selectedControl = controls[index]
+        guard let control = selectedControl.neighbor(at: offset) else { return }
+        selectedControl = control
     }
 
     func activateSelectedControl() {
@@ -66,17 +64,16 @@ final class SetupModel {
 
     /// Space and Tab stay with macOS, whose keyboard navigation uses them to reach and press controls.
     func handleKeyDown(_ event: NSEvent) -> Bool {
-        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
-        if modifiers == .command, event.charactersIgnoringModifiers == "w" {
+        if event.isCommandW {
             finish()
             return true
         }
-        guard modifiers.isEmpty else { return false }
+        guard event.shortcutModifiers.isEmpty else { return false }
         switch event.keyCode {
-        case Key.upArrow: moveSelection(by: -1)
-        case Key.downArrow: moveSelection(by: 1)
-        case Key.escape: finish()
-        case Key.return, Key.enter:
+        case KeyCode.upArrow: moveSelection(by: -1)
+        case KeyCode.downArrow: moveSelection(by: 1)
+        case KeyCode.escape: finish()
+        case KeyCode.return, KeyCode.keypadEnter:
             if !event.isARepeat { activateSelectedControl() }
         default: return false
         }
@@ -84,12 +81,4 @@ final class SetupModel {
     }
 
     static let isFinishedKey = "setupFinished"
-
-    private enum Key {
-        static let `return`: UInt16 = 36
-        static let enter: UInt16 = 76
-        static let escape: UInt16 = 53
-        static let downArrow: UInt16 = 125
-        static let upArrow: UInt16 = 126
-    }
 }

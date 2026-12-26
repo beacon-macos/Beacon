@@ -4,59 +4,10 @@ import Observation
 @MainActor
 @Observable
 final class ClipboardHistory {
-    nonisolated struct Entry: Codable, Identifiable, Hashable, Sendable {
-        let id: UUID
-        let content: Content
-        let date: Date
-        let source: Source?
-
-        var text: String? {
-            if case .text(let text) = content { return text }
-            return nil
-        }
-
-        var image: Image? {
-            if case .image(let image) = content { return image }
-            return nil
-        }
-
-        func hasSameContent(as other: Entry) -> Bool {
-            if let image { return image.digest == other.image?.digest }
-            return text == other.text
-        }
-    }
-
-    nonisolated enum Content: Codable, Hashable, Sendable {
-        case text(String)
-        case image(Image)
-    }
-
-    /// The image itself is in a file of its own, so that the history does not keep all of them in memory.
-    nonisolated struct Image: Codable, Hashable, Sendable {
-        let type: String
-        let width: Int
-        let height: Int
-        let byteCount: Int
-        let digest: Data
-        let thumbnail: Data
-
-        var title: String {
-            "Image \(width) × \(height)"
-        }
-    }
-
-    nonisolated struct Source: Codable, Hashable, Sendable {
-        let name: String
-        let bundleIdentifier: String?
-
-        static var beacon: Source {
-            Source(name: "Beacon", bundleIdentifier: Bundle.main.bundleIdentifier)
-        }
-    }
-
     nonisolated static let maximumEntryCount = 100
     static let maximumImageByteCount = 200_000_000
     static let maximumTextLength = 100_000
+    private static let maximumPreviewLength = 300
     private static let retryInterval = Duration.seconds(30)
     private static let pollInterval: TimeInterval = 0.5
     /// Markers from nspasteboard.org that password managers put on items clipboard managers must not record.
@@ -144,24 +95,7 @@ final class ClipboardHistory {
               let types = pasteboard.types,
               Self.ignoredTypes.isDisjoint(with: types),
               !types.contains(.fileURL) else { return }
-        autoreleasepool {
-            let text = pasteboard.string(forType: .string)
-            if let type = pasteboard.availableType(from: ClipboardImage.pasteboardTypes), Self.isEmptyOrAddress(text) {
-                if let data = pasteboard.data(forType: type) {
-                    recordImage(data, type: type, source: frontmostSource())
-                }
-            } else if let text {
-                record(text, source: frontmostSource())
-            }
-        }
-    }
-
-    /// Browsers add the address of an image that is copied. Other text next to an image, such as the cells of a
-    /// table, is what was copied, and the image is only a picture of it.
-    private static func isEmptyOrAddress(_ text: String?) -> Bool {
-        guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return true }
-        return ["http://", "https://", "data:"].contains(where: text.lowercased().hasPrefix)
-            && !text.contains(where: \.isWhitespace)
+        autoreleasepool { recordPasteboardContent() }
     }
 
     func copy(_ text: String, source: Source? = .beacon) {
@@ -215,7 +149,7 @@ final class ClipboardHistory {
 
     static func preview(of text: String) -> String {
         text.drop(while: \.isWhitespace)
-            .prefix(300)
+            .prefix(maximumPreviewLength)
             .split(whereSeparator: \.isWhitespace)
             .joined(separator: " ")
     }
@@ -224,6 +158,24 @@ final class ClipboardHistory {
         guard let application = NSWorkspace.shared.frontmostApplication,
               let name = application.localizedName else { return nil }
         return Source(name: name, bundleIdentifier: application.bundleIdentifier)
+    }
+
+    private func recordPasteboardContent() {
+        let text = pasteboard.string(forType: .string)
+        if let imageType = pasteboard.availableType(from: ClipboardImage.pasteboardTypes), Self.isEmptyOrAddress(text) {
+            guard let data = pasteboard.data(forType: imageType) else { return }
+            recordImage(data, type: imageType, source: frontmostSource())
+        } else if let text {
+            record(text, source: frontmostSource())
+        }
+    }
+
+    /// Browsers add the address of an image that is copied. Other text next to an image, such as the cells of a
+    /// table, is what was copied, and the image is only a picture of it.
+    private static func isEmptyOrAddress(_ text: String?) -> Bool {
+        guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return true }
+        return ["http://", "https://", "data:"].contains(where: text.lowercased().hasPrefix)
+            && !text.contains(where: \.isWhitespace)
     }
 
     private func record(_ text: String, source: Source?) {
@@ -239,14 +191,15 @@ final class ClipboardHistory {
     private func recordImage(_ data: Data, type: NSPasteboard.PasteboardType, source: Source?) {
         let previousTask = imageTask
         let date = Date.now
-        let clearCount = clearCount
+        let clearCountWhenCopied = clearCount
         imageTask = Task { [weak self] in
             await previousTask?.value
             guard let (data, image) = await ClipboardImage.prepare(data, type: type), let self else { return }
             let entry = Entry(id: UUID(), content: .image(image), date: date, source: source)
-            guard self.clearCount == clearCount, (try? await store.saveImage(data, id: entry.id)) != nil else { return }
+            guard clearCount == clearCountWhenCopied,
+                  (try? await store.saveImage(data, id: entry.id)) != nil else { return }
             // The person may have cleared the history or turned it off in the meantime.
-            guard self.clearCount == clearCount else {
+            guard clearCount == clearCountWhenCopied else {
                 changeStore { await $0.removeImages(ids: [entry.id]) }
                 return
             }
@@ -256,18 +209,21 @@ final class ClipboardHistory {
     }
 
     private func insert(_ entry: Entry, at index: Int) {
-        var remaining = entries
-        remaining.insert(entry, at: index)
-        remaining = remaining.enumerated()
-            .filter { $0.offset == index || $0.element.id != entry.id && !$0.element.hasSameContent(as: entry) }
-            .map(\.element)
-
-        var imageByteCount = 0
-        remaining = remaining.prefix(Self.maximumEntryCount).filter { entry in
-            imageByteCount += entry.image?.byteCount ?? 0
-            return entry.image == nil || imageByteCount <= Self.maximumImageByteCount
+        func isOther(_ existing: Entry) -> Bool {
+            existing.id != entry.id && !existing.hasSameContent(as: entry)
         }
-        replaceEntries(with: remaining)
+        let newer = entries[..<index].filter(isOther)
+        let older = entries[index...].filter(isOther)
+        replaceEntries(with: Self.entriesWithinLimits(newer + [entry] + older))
+    }
+
+    private static func entriesWithinLimits(_ entries: [Entry]) -> [Entry] {
+        var imageByteCount = 0
+        return entries.prefix(maximumEntryCount).filter { entry in
+            guard let image = entry.image else { return true }
+            imageByteCount += image.byteCount
+            return imageByteCount <= maximumImageByteCount
+        }
     }
 
     private func replaceEntries(with newEntries: [Entry]) {

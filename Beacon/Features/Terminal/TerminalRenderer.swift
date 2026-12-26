@@ -69,10 +69,11 @@ struct TerminalRenderer {
 
     private func drawCursor() {
         guard screen.isCursorVisible else { return }
-        let cell = screen.rows[screen.cursor.row][screen.cursor.column]
-        let isWide = screen.cursor.column + 1 < screen.size.columns
-            && screen.rows[screen.cursor.row][screen.cursor.column + 1].isCovered
-        let frame = TerminalMetrics.frame(row: screen.cursor.row, column: screen.cursor.column, width: isWide ? 2 : 1)
+        let cursor = screen.cursor
+        let cells = screen.rows[cursor.row]
+        let cell = cells[cursor.column]
+        let isWide = cursor.column + 1 < cells.count && cells[cursor.column + 1].isCovered
+        let frame = TerminalMetrics.frame(row: cursor.row, column: cursor.column, width: isWide ? 2 : 1)
         guard markedText.isEmpty else {
             drawMarkedText(at: frame.origin)
             return

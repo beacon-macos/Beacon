@@ -4,6 +4,9 @@ import Observation
 @MainActor
 @Observable
 final class TerminalSession {
+    private static let statusCheckDelay = Duration.milliseconds(200)
+    private static let failedStartDuration: TimeInterval = 1
+
     private(set) var screen: TerminalScreen
     private(set) var directory: URL
     private(set) var programName: String?
@@ -67,20 +70,8 @@ final class TerminalSession {
         directory = homeDirectory
         startDate = .now
         do {
-            let terminal = try PseudoTerminal(
-                executableURL: shell.url,
-                arguments: shell.arguments,
-                environment: shell.environment.merging(["PWD": homeDirectory.path]) { $1 },
-                directory: homeDirectory,
-                size: size
-            )
-            let publisher = TerminalScreenPublisher(size: size) { [weak self, weak terminal] screen in
-                guard let self, let terminal, terminal === self.terminal else { return }
-                self.screen = screen
-                commandReader.screenDidChange(to: screen)
-                updateStatus()
-                checkStatusLater()
-            }
+            let terminal = try launchShell()
+            let publisher = makePublisher(for: terminal)
             self.terminal = terminal
             self.publisher = publisher
             terminal.start(
@@ -96,6 +87,26 @@ final class TerminalSession {
             )
         } catch {
             onEnd?(error.localizedDescription)
+        }
+    }
+
+    private func launchShell() throws -> PseudoTerminal {
+        try PseudoTerminal(
+            executableURL: shell.url,
+            arguments: shell.arguments,
+            environment: shell.environment.merging(["PWD": homeDirectory.path]) { $1 },
+            directory: homeDirectory,
+            size: size
+        )
+    }
+
+    private func makePublisher(for terminal: PseudoTerminal) -> TerminalScreenPublisher {
+        TerminalScreenPublisher(size: size) { [weak self, weak terminal] screen in
+            guard let self, let terminal, terminal === self.terminal else { return }
+            self.screen = screen
+            commandReader.screenDidChange(to: screen)
+            updateStatus()
+            checkStatusLater()
         }
     }
 
@@ -146,7 +157,7 @@ final class TerminalSession {
         statusCheck?.cancel()
         programName = nil
         // A shell that ends by itself right away has a problem that would otherwise go unnoticed.
-        let failedToStart = code != 0 && Date.now.timeIntervalSince(startDate) < 1
+        let failedToStart = code != 0 && Date.now.timeIntervalSince(startDate) < Self.failedStartDuration
         onEnd?(failedToStart ? "\(shellName) ended with exit code \(code) right after it started" : nil)
         onProgramEnd?()
     }
@@ -169,7 +180,7 @@ final class TerminalSession {
     private func checkStatusLater() {
         statusCheck?.cancel()
         statusCheck = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(200))
+            try? await Task.sleep(for: Self.statusCheckDelay)
             guard !Task.isCancelled else { return }
             self?.updateStatus()
         }

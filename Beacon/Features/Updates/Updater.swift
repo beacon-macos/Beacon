@@ -142,23 +142,7 @@ final class Updater {
             phase = .downloading
             onChange?()
             do {
-                guard let signatureURL = archive.signatureURL else { throw UpdateError.missingReleaseSignature }
-                let signature = try await Self.download(signatureURL, limit: DownloadLimit.signature, session: session)
-                let data = try await Self.download(archive.url, limit: DownloadLimit.archive, session: session)
-                let applicationURL = applicationURL
-                let bundleIdentifier = bundleIdentifier
-                let signingPublicKeys = signingPublicKeys
-                preparedUpdate = try await Task.detached(priority: .utility) {
-                    try Self.unpack(
-                        data,
-                        archive: archive,
-                        signature: signature,
-                        publicKeys: signingPublicKeys,
-                        version: release.version,
-                        bundleIdentifier: bundleIdentifier,
-                        replacing: applicationURL
-                    )
-                }.value
+                preparedUpdate = try await downloadUpdate(version: release.version, archive: archive)
                 phase = .ready
             } catch {
                 phase = .failed(error.localizedDescription)
@@ -171,6 +155,26 @@ final class Updater {
         preparation = task
         await task.value
         preparation = nil
+    }
+
+    private func downloadUpdate(version: String, archive: Release.Archive) async throws -> VerifiedUpdate {
+        guard let signatureURL = archive.signatureURL else { throw UpdateError.missingReleaseSignature }
+        let signature = try await Self.download(signatureURL, limit: DownloadLimit.signature, session: session)
+        let data = try await Self.download(archive.url, limit: DownloadLimit.archive, session: session)
+        let applicationURL = applicationURL
+        let bundleIdentifier = bundleIdentifier
+        let signingPublicKeys = signingPublicKeys
+        return try await Task.detached(priority: .utility) {
+            try Self.unpack(
+                data,
+                archive: archive,
+                signature: signature,
+                publicKeys: signingPublicKeys,
+                version: version,
+                bundleIdentifier: bundleIdentifier,
+                replacing: applicationURL
+            )
+        }.value
     }
 
     func installUpdate() async {
@@ -216,38 +220,6 @@ final class Updater {
         ] + openArguments
         try process.run()
         NSApp.terminate(nil)
-    }
-
-    /// Stops once the response exceeds `limit` bytes, even when the server announced a smaller size or none.
-    @concurrent
-    nonisolated static func download(_ url: URL, limit: Int, session: URLSession) async throws -> Data {
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        do {
-            let (bytes, response) = try await session.bytes(for: request)
-            defer { bytes.task.cancel() }
-            if let response = response as? HTTPURLResponse, response.statusCode != 200 {
-                throw UpdateError.download("GitHub returned HTTP \(response.statusCode).")
-            }
-            guard response.expectedContentLength <= limit else { throw UpdateError.tooLarge }
-
-            var data = Data()
-            for try await byte in bytes {
-                guard data.count < limit else { throw UpdateError.tooLarge }
-                data.append(byte)
-            }
-            return data
-        } catch let error as UpdateError {
-            throw error
-        } catch {
-            throw UpdateError.download(error.localizedDescription)
-        }
-    }
-
-    private enum DownloadLimit {
-        static let feed = 2_000_000
-        static let archive = 100_000_000
-        static let signature = 1_000
     }
 
     private enum Keys {

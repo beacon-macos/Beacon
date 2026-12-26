@@ -7,7 +7,7 @@ struct TerminalCommandReaderTests {
     private var reader = TerminalCommandReader()
 
     private mutating func show(_ output: String) {
-        screen.append(Data(output.utf8))
+        screen.write(output)
         reader.screenDidChange(to: screen)
     }
 

@@ -20,22 +20,23 @@ extension Updater {
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let feed = try decoder.decode(Feed.self, from: data)
         let version = feed.tagName.hasPrefix("v") ? String(feed.tagName.dropFirst()) : feed.tagName
+        return Release(version: version, pageURL: feed.htmlUrl, archive: archive(in: feed, downloadsURL: downloadsURL))
+    }
+
+    private nonisolated static func archive(in feed: Feed, downloadsURL: URL) -> Release.Archive? {
         let archiveName = "Beacon-\(feed.tagName).zip"
         let signatureName = "\(archiveName).sig"
+        let digestPrefix = "sha256:"
+        guard let digest = feed.assets.first(where: { $0.name == archiveName })?.digest,
+              digest.hasPrefix(digestPrefix) else { return nil }
+
         let releaseDownloadsURL = downloadsURL.appending(path: feed.tagName)
-        let archive = feed.assets.first { $0.name == archiveName }.flatMap { asset in
-            asset.digest.flatMap { digest -> Release.Archive? in
-                guard digest.hasPrefix("sha256:") else { return nil }
-                return Release.Archive(
-                    url: releaseDownloadsURL.appending(path: archiveName),
-                    sha256: String(digest.dropFirst(7)).lowercased(),
-                    signatureURL: feed.assets.contains { $0.name == signatureName }
-                        ? releaseDownloadsURL.appending(path: signatureName)
-                        : nil
-                )
-            }
-        }
-        return Release(version: version, pageURL: feed.htmlUrl, archive: archive)
+        let hasSignature = feed.assets.contains { $0.name == signatureName }
+        return Release.Archive(
+            url: releaseDownloadsURL.appending(path: archiveName),
+            sha256: digest.dropFirst(digestPrefix.count).lowercased(),
+            signatureURL: hasSignature ? releaseDownloadsURL.appending(path: signatureName) : nil
+        )
     }
 
     private nonisolated struct Feed: Decodable {

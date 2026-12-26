@@ -34,67 +34,88 @@ nonisolated enum SQLiteReader {
 
     private static let maximumRowCount = 10_000
     private static let maximumValueSize: Int32 = 16_000_000
+    private static let busyTimeoutInMilliseconds: Int32 = 1_000
+    private static let instructionsBetweenDeadlineChecks: Int32 = 10_000
 
     static func query(_ location: Location, sql: String, timeLimit: Double) throws -> [[String: Any]] {
-        guard let encodedPath = location.path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else {
-            throw Failure(errorDescription: "Could not open \(location.path).")
-        }
-        let uri = "file:" + encodedPath + (location.isImmutable ? "?immutable=1" : "")
-        var database: OpaquePointer?
-        guard sqlite3_open_v2(uri, &database, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nil) == SQLITE_OK else {
-            let message = database.map { String(cString: sqlite3_errmsg($0)) } ?? "Could not open \(location.path)."
-            sqlite3_close(database)
-            throw Failure(errorDescription: message)
-        }
+        let database = try open(location)
         defer { sqlite3_close(database) }
-        sqlite3_busy_timeout(database, 1_000)
+        sqlite3_busy_timeout(database, busyTimeoutInMilliseconds)
         sqlite3_limit(database, SQLITE_LIMIT_LENGTH, maximumValueSize)
 
-        // A query can run forever, for example with a recursive expression.
         let deadline = UnsafeMutablePointer<TimeInterval>.allocate(capacity: 1)
         deadline.initialize(to: ProcessInfo.processInfo.systemUptime + timeLimit)
         defer { deadline.deallocate() }
-        sqlite3_progress_handler(database, 10_000, { deadline in
-            guard let deadline = deadline?.assumingMemoryBound(to: TimeInterval.self).pointee else { return 1 }
-            return ProcessInfo.processInfo.systemUptime > deadline ? 1 : 0
-        }, deadline)
-
-        // Attaching a database would reach files the extension may not read, so only plain queries are allowed.
-        sqlite3_set_authorizer(database, { _, action, _, _, _, _ in
-            switch action {
-            case SQLITE_SELECT, SQLITE_READ, SQLITE_FUNCTION, SQLITE_RECURSIVE: SQLITE_OK
-            default: SQLITE_DENY
-            }
-        }, nil)
+        interruptQueries(of: database, after: deadline)
+        allowOnlyPlainQueries(of: database)
 
         var statement: OpaquePointer?
         guard sqlite3_prepare_v2(database, sql, -1, &statement, nil) == SQLITE_OK else {
-            throw Failure(errorDescription: String(cString: sqlite3_errmsg(database)))
+            throw lastFailure(of: database)
         }
         defer { sqlite3_finalize(statement) }
         // A read-only connection still lets `VACUUM INTO` create a file, so only statements that read are run.
         guard sqlite3_stmt_readonly(statement) != 0 else {
             throw Failure(errorDescription: "Only statements that read the database are allowed.")
         }
+        return try rows(of: statement, in: database)
+    }
 
+    private static func open(_ location: Location) throws -> OpaquePointer? {
+        guard let encodedPath = location.path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else {
+            throw Failure(errorDescription: "Could not open \(location.path).")
+        }
+        let uri = "file:" + encodedPath + (location.isImmutable ? "?immutable=1" : "")
+        var database: OpaquePointer?
+        guard sqlite3_open_v2(uri, &database, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nil) == SQLITE_OK else {
+            defer { sqlite3_close(database) }
+            throw database.map(lastFailure) ?? Failure(errorDescription: "Could not open \(location.path).")
+        }
+        return database
+    }
+
+    /// A query can run forever, for example with a recursive expression. The deadline must outlive the queries.
+    private static func interruptQueries(of database: OpaquePointer?, after deadline: UnsafeMutablePointer<TimeInterval>) {
+        sqlite3_progress_handler(database, instructionsBetweenDeadlineChecks, { deadline in
+            guard let deadline = deadline?.assumingMemoryBound(to: TimeInterval.self).pointee else { return 1 }
+            return ProcessInfo.processInfo.systemUptime > deadline ? 1 : 0
+        }, deadline)
+    }
+
+    /// Attaching a database would reach files the extension may not read, so only plain queries are allowed.
+    private static func allowOnlyPlainQueries(of database: OpaquePointer?) {
+        sqlite3_set_authorizer(database, { _, action, _, _, _, _ in
+            switch action {
+            case SQLITE_SELECT, SQLITE_READ, SQLITE_FUNCTION, SQLITE_RECURSIVE: SQLITE_OK
+            default: SQLITE_DENY
+            }
+        }, nil)
+    }
+
+    private static func rows(of statement: OpaquePointer?, in database: OpaquePointer?) throws -> [[String: Any]] {
         var rows: [[String: Any]] = []
         while true {
             let status = sqlite3_step(statement)
-            if status == SQLITE_DONE { break }
-            guard status == SQLITE_ROW else {
-                throw Failure(errorDescription: String(cString: sqlite3_errmsg(database)))
-            }
+            if status == SQLITE_DONE { return rows }
+            guard status == SQLITE_ROW else { throw lastFailure(of: database) }
             guard rows.count < maximumRowCount else {
                 throw Failure(errorDescription: "The query returned more than \(maximumRowCount) rows.")
             }
-            var row: [String: Any] = [:]
-            for column in 0..<sqlite3_column_count(statement) {
-                let name = String(cString: sqlite3_column_name(statement, column))
-                row[name] = value(of: statement, at: column)
-            }
-            rows.append(row)
+            rows.append(currentRow(of: statement))
         }
-        return rows
+    }
+
+    private static func currentRow(of statement: OpaquePointer?) -> [String: Any] {
+        var row: [String: Any] = [:]
+        for column in 0..<sqlite3_column_count(statement) {
+            let name = String(cString: sqlite3_column_name(statement, column))
+            row[name] = value(of: statement, at: column)
+        }
+        return row
+    }
+
+    private static func lastFailure(of database: OpaquePointer?) -> Failure {
+        Failure(errorDescription: String(cString: sqlite3_errmsg(database)))
     }
 
     private static func value(of statement: OpaquePointer?, at column: Int32) -> Any {

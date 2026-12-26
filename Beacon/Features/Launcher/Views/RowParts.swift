@@ -74,3 +74,25 @@ struct ResultIcon: View {
         .frame(width: 20, height: 20)
     }
 }
+
+struct ReturnSymbol: View {
+    let scheme: ColorScheme
+
+    var body: some View {
+        // A symbol, because the font draws "↵" below the middle of the row.
+        Image(systemName: "return")
+            .font(.system(size: 9, weight: .semibold))
+            .foregroundStyle(Color.beaconAccent(scheme))
+            .accessibilityHidden(true)
+    }
+}
+
+extension View {
+    func onPointerMove(perform action: @escaping () -> Void) -> some View {
+        onContinuousHover { phase in
+            if case .active = phase {
+                action()
+            }
+        }
+    }
+}

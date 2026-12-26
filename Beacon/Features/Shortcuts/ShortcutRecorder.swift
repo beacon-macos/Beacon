@@ -35,11 +35,7 @@ final class ShortcutRecorderView: NSView {
             if isRecording != oldValue { onRecordingChange?(isRecording) }
         }
     }
-    private var doubleModifierDetectors = Dictionary(
-        uniqueKeysWithValues: KeyboardShortcut.DoubleTapModifier.allCases.map {
-            ($0, DoubleModifierPressDetector())
-        }
-    )
+    private var doubleModifierDetectors: [KeyboardShortcut.Modifier: DoubleModifierPressDetector] = [:]
 
     override var acceptsFirstResponder: Bool { true }
     override var isFlipped: Bool { true }
@@ -51,13 +47,13 @@ final class ShortcutRecorderView: NSView {
     func startRecording() {
         window?.makeFirstResponder(self)
         isRecording = true
-        resetDoubleModifierDetectors()
+        doubleModifierDetectors.removeAll()
         needsDisplay = true
     }
 
     override func resignFirstResponder() -> Bool {
         isRecording = false
-        resetDoubleModifierDetectors()
+        doubleModifierDetectors.removeAll()
         needsDisplay = true
         return super.resignFirstResponder()
     }
@@ -67,32 +63,9 @@ final class ShortcutRecorderView: NSView {
             super.flagsChanged(with: event)
             return
         }
-
-        let deviceFlags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        let relevantModifiers: NSEvent.ModifierFlags = [.command, .option, .control, .shift, .function]
-        var detectedModifier: KeyboardShortcut.DoubleTapModifier?
-
-        for modifier in KeyboardShortcut.DoubleTapModifier.allCases {
-            var detector = doubleModifierDetectors[modifier] ?? DoubleModifierPressDetector()
-            var otherModifiers = deviceFlags.intersection(relevantModifiers)
-            otherModifiers.remove(modifier.eventFlag)
-            if detector.flagsChanged(
-                modifierIsPressed: deviceFlags.contains(modifier.eventFlag),
-                hasOtherModifiers: !otherModifiers.isEmpty,
-                timestamp: event.timestamp
-            ) {
-                detectedModifier = modifier
-            }
-            doubleModifierDetectors[modifier] = detector
+        if let modifier = doubleTappedModifier(in: event) {
+            finishRecording(with: .doubleTap(modifier))
         }
-        guard let detectedModifier else { return }
-
-        let newShortcut = KeyboardShortcut.doubleTap(detectedModifier)
-        shortcut = newShortcut
-        isRecording = false
-        onChange?(newShortcut)
-        window?.makeFirstResponder(nil)
-        needsDisplay = true
     }
 
     override func keyDown(with event: NSEvent) {
@@ -100,19 +73,38 @@ final class ShortcutRecorderView: NSView {
             super.keyDown(with: event)
             return
         }
-        if event.keyCode == 53 {
-            isRecording = false
-            window?.makeFirstResponder(nil)
-            needsDisplay = true
+        if event.keyCode == KeyCode.escape {
+            cancelRecording()
             return
         }
 
-        resetDoubleModifierDetectors()
+        doubleModifierDetectors.removeAll()
         let newShortcut = KeyboardShortcut(event: event)
         guard newShortcut.modifiers != 0 else {
             NSSound.beep()
             return
         }
+        finishRecording(with: newShortcut)
+    }
+
+    private func doubleTappedModifier(in event: NSEvent) -> KeyboardShortcut.Modifier? {
+        let pressedModifiers = event.modifierFlags.intersection([.command, .option, .control, .shift, .function])
+        var doubleTappedModifier: KeyboardShortcut.Modifier?
+        // Every detector must see every change, so this does not stop at the first match.
+        for modifier in KeyboardShortcut.Modifier.allCases {
+            let isDoubleTap = doubleModifierDetectors[modifier, default: DoubleModifierPressDetector()].flagsChanged(
+                modifierIsPressed: pressedModifiers.contains(modifier.eventFlag),
+                hasOtherModifiers: !pressedModifiers.subtracting(modifier.eventFlag).isEmpty,
+                timestamp: event.timestamp
+            )
+            if isDoubleTap {
+                doubleTappedModifier = modifier
+            }
+        }
+        return doubleTappedModifier
+    }
+
+    private func finishRecording(with newShortcut: KeyboardShortcut) {
         shortcut = newShortcut
         isRecording = false
         onChange?(newShortcut)
@@ -120,47 +112,53 @@ final class ShortcutRecorderView: NSView {
         needsDisplay = true
     }
 
+    private func cancelRecording() {
+        isRecording = false
+        window?.makeFirstResponder(nil)
+        needsDisplay = true
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
+        drawBackground()
 
+        let title = title
+        let height = title.size().height
+        title.draw(in: NSRect(x: 8, y: (bounds.height - height) / 2, width: bounds.width - 16, height: height))
+    }
+
+    private func drawBackground() {
         let fillColor = isRecording ? BeaconColor.selection : BeaconColor.canvas
         fillColor.dynamicNSColor.setFill()
         bounds.fill()
-        let path = NSBezierPath(rect: bounds.insetBy(dx: 0.5, dy: 0.5))
+
         let strokeColor = isRecording ? BeaconColor.accent : BeaconColor.border
         strokeColor.dynamicNSColor.setStroke()
-        path.lineWidth = 1
-        path.stroke()
+        let border = NSBezierPath(rect: bounds.insetBy(dx: 0.5, dy: 0.5))
+        border.lineWidth = 1
+        border.stroke()
+    }
 
+    private var title: NSAttributedString {
         let style = NSMutableParagraphStyle()
         style.alignment = .center
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .medium),
-            .foregroundColor: (isRecording ? BeaconColor.muted : BeaconColor.ink).dynamicNSColor,
-            .paragraphStyle: style
-        ]
-        let text = NSMutableAttributedString(
+        let title = NSMutableAttributedString(
             string: isRecording ? "Type shortcut…" : shortcut.displayName,
-            attributes: attributes
+            attributes: [
+                .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .medium),
+                .foregroundColor: (isRecording ? BeaconColor.muted : BeaconColor.ink).dynamicNSColor,
+                .paragraphStyle: style
+            ]
         )
         if !isRecording {
             // Kerning separates the keys, because a space of any kind is a full character wide in a monospaced font.
             let modifiersLength = shortcut.keyCapComponents.dropLast().joined().utf16.count
-            text.addAttribute(.kern, value: 3, range: NSRange(location: 0, length: modifiersLength))
+            title.addAttribute(.kern, value: 3, range: NSRange(location: 0, length: modifiersLength))
         }
-        let height = text.size().height
-        text.draw(in: NSRect(x: 8, y: (bounds.height - height) / 2, width: bounds.width - 16, height: height))
+        return title
     }
 
     override func resetCursorRects() {
         addCursorRect(bounds, cursor: .pointingHand)
-    }
-
-    private func resetDoubleModifierDetectors() {
-        for modifier in KeyboardShortcut.DoubleTapModifier.allCases {
-            var detector = doubleModifierDetectors[modifier] ?? DoubleModifierPressDetector()
-            detector.reset()
-            doubleModifierDetectors[modifier] = detector
-        }
     }
 }

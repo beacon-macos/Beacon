@@ -51,7 +51,7 @@ final class ExchangeRates {
 
     /// Waits a minute after a failed download, because every keystroke of a conversion asks for rates.
     func refreshIfNeeded() {
-        if let snapshot, Date.now.timeIntervalSince(snapshot.downloadDate) < Self.maximumAge { return }
+        if hasRecentSnapshot { return }
         if let lastFailureDate, Date.now.timeIntervalSince(lastFailureDate) < Self.retryDelay { return }
         refresh()
     }
@@ -69,53 +69,69 @@ final class ExchangeRates {
     private func load() async {
         if !hasReadCache {
             hasReadCache = true
-            let cacheURL = cacheURL
-            let cachedSnapshot = await Task.detached(priority: .userInitiated) {
-                try? JSONDecoder().decode(Snapshot.self, from: Data(contentsOf: cacheURL))
-            }.value
-            if let cachedSnapshot {
+            if let cachedSnapshot = await cachedSnapshot() {
                 snapshot = cachedSnapshot
-                if Date.now.timeIntervalSince(cachedSnapshot.downloadDate) < Self.maximumAge { return }
+                if hasRecentSnapshot { return }
             }
         }
         do {
             let snapshot = try await download()
             self.snapshot = snapshot
             lastFailureDate = nil
-            let cacheURL = cacheURL
-            await Task.detached(priority: .utility) {
-                try? FileManager.default.createDirectory(
-                    at: cacheURL.deletingLastPathComponent(),
-                    withIntermediateDirectories: true
-                )
-                try? JSONEncoder().encode(snapshot).write(to: cacheURL, options: .atomic)
-            }.value
+            await cache(snapshot)
         } catch {
             lastFailureDate = .now
         }
+    }
+
+    private var hasRecentSnapshot: Bool {
+        guard let snapshot else { return false }
+        return Date.now.timeIntervalSince(snapshot.downloadDate) < Self.maximumAge
+    }
+
+    private func cachedSnapshot() async -> Snapshot? {
+        let cacheURL = cacheURL
+        return await Task.detached(priority: .userInitiated) {
+            try? JSONDecoder().decode(Snapshot.self, from: Data(contentsOf: cacheURL))
+        }.value
+    }
+
+    private func cache(_ snapshot: Snapshot) async {
+        let cacheURL = cacheURL
+        await Task.detached(priority: .utility) {
+            try? FileManager.default.createDirectory(
+                at: cacheURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try? JSONEncoder().encode(snapshot).write(to: cacheURL, options: .atomic)
+        }.value
     }
 
     private func download() async throws -> Snapshot {
         var lastError: Error = URLError(.badURL)
         for url in sourceURLs {
             do {
-                let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
-                let (data, response) = try await session.data(for: request)
-                if let response = response as? HTTPURLResponse, response.statusCode != 200 {
-                    throw URLError(.badServerResponse)
-                }
-                let feed = try JSONDecoder().decode(Feed.self, from: data)
-                let rates = Dictionary(
-                    feed.usd.compactMap { code, rate in rate.map { (code.uppercased(), $0) } },
-                    uniquingKeysWith: { first, _ in first }
-                )
-                guard !rates.isEmpty else { throw URLError(.cannotParseResponse) }
-                return Snapshot(date: feed.date, downloadDate: .now, rates: rates)
+                return try await download(from: url)
             } catch {
                 lastError = error
             }
         }
         throw lastError
+    }
+
+    private func download(from url: URL) async throws -> Snapshot {
+        let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        let (data, response) = try await session.data(for: request)
+        if let response = response as? HTTPURLResponse, response.statusCode != 200 {
+            throw URLError(.badServerResponse)
+        }
+        let feed = try JSONDecoder().decode(Feed.self, from: data)
+        let rates = Dictionary(
+            feed.usd.compactMap { code, rate in rate.map { (code.uppercased(), $0) } },
+            uniquingKeysWith: { first, _ in first }
+        )
+        guard !rates.isEmpty else { throw URLError(.cannotParseResponse) }
+        return Snapshot(date: feed.date, downloadDate: .now, rates: rates)
     }
 
     private nonisolated struct Feed: Decodable {

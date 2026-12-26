@@ -14,6 +14,18 @@ struct WindowAppearance: NSViewRepresentable {
     }
 }
 
+extension View {
+    func windowStyle(_ appearance: AppearanceSettings) -> some View {
+        background(Color.beaconCanvas(appearance.colorScheme))
+            .overlay {
+                Rectangle()
+                    .strokeBorder(Color.beaconBorder(appearance.colorScheme))
+                    .allowsHitTesting(false)
+            }
+            .background(WindowAppearance(appearance: appearance.theme.appearance))
+    }
+}
+
 final class WindowAppearanceView: NSView {
     var windowAppearance: NSAppearance? {
         didSet { window?.appearance = windowAppearance }

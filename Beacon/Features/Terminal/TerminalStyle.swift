@@ -50,21 +50,26 @@ nonisolated extension TerminalScreen.Style {
             case 100...107: background = .indexed(UInt8(code - 100 + 8))
             // The text, the background, and the underline, whose color is not shown.
             case 38, 48, 58:
-                let color: TerminalScreen.Color?
-                if parts.count > 1 {
-                    color = Self.color(from: Array(parts.dropFirst()))
-                } else {
-                    // Without colons, the parts of the color are the next values.
-                    let rest = values[index...].map { $0.first ?? 0 }
-                    let length = rest.first == 5 ? 2 : rest.first == 2 ? 4 : 1
-                    color = Self.color(from: Array(rest.prefix(length)))
-                    index = min(index + length, values.count)
-                }
+                let (color, followingCount) = Self.color(from: parts, followedBy: values[index...])
+                index += followingCount
                 if code == 38 { foreground = color }
                 if code == 48 { background = color }
             default: break
             }
         }
+    }
+
+    /// Without colons, the parts of the color are the values that follow.
+    private static func color(
+        from parts: [Int], followedBy values: ArraySlice<[Int]>
+    ) -> (color: TerminalScreen.Color?, followingCount: Int) {
+        guard parts.count < 2 else { return (color(from: Array(parts.dropFirst())), 0) }
+        let count = switch values.first?.first {
+        case 5: 2
+        case 2: 4
+        default: 1
+        }
+        return (color(from: values.prefix(count).map { $0.first ?? 0 }), count)
     }
 
     /// `5;n` or `2;r;g;b`, which may have a color space before the red part when colons separate it.

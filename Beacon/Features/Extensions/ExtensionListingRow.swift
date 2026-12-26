@@ -32,35 +32,40 @@ struct ExtensionListingRow: View {
                 if listing.isInstalled {
                     BeaconTag(title: "installed", scheme: scheme)
                 }
-                permissionsButton
-                    .modifier(ButtonSelection(isSelected: selectedButton == .permissions, scheme: scheme))
-                let isConfirming = isShowingPermissions && listing.needsApproval
-                if isUpdateAvailable, !isConfirming {
-                    Button("Update", action: onInstall)
-                        .modifier(ButtonSelection(isSelected: selectedButton == .install, scheme: scheme))
-                        .accessibilityIdentifier("updateExtensionButton")
-                }
-                if listing.isInstalled {
-                    Button("Uninstall", action: onUninstall)
-                        .modifier(ButtonSelection(isSelected: selectedButton == .uninstall, scheme: scheme))
-                        .accessibilityIdentifier("uninstallExtensionButton")
-                } else if !isConfirming {
-                    Button("Install", action: onInstall)
-                        .modifier(ButtonSelection(isSelected: selectedButton == .install, scheme: scheme))
-                        .accessibilityIdentifier("installExtensionButton")
-                }
+                buttons
             }
         }
         .modifier(RowChrome(isSelected: isSelected, scheme: scheme))
         .onTapGesture(perform: onSelect)
-        .onContinuousHover { phase in
-            if case .active = phase {
-                onPointerMove()
-            }
-        }
+        .onPointerMove(perform: onPointerMove)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("extensionListing")
+    }
+
+    @ViewBuilder
+    private var buttons: some View {
+        permissionsButton
+            .modifier(selection(of: .permissions))
+        let isConfirming = isShowingPermissions && listing.needsApproval
+        if isUpdateAvailable, !isConfirming {
+            Button("Update", action: onInstall)
+                .modifier(selection(of: .install))
+                .accessibilityIdentifier("updateExtensionButton")
+        }
+        if listing.isInstalled {
+            Button("Uninstall", action: onUninstall)
+                .modifier(selection(of: .uninstall))
+                .accessibilityIdentifier("uninstallExtensionButton")
+        } else if !isConfirming {
+            Button("Install", action: onInstall)
+                .modifier(selection(of: .install))
+                .accessibilityIdentifier("installExtensionButton")
+        }
+    }
+
+    private func selection(of button: ExtensionButton) -> ButtonSelection {
+        ButtonSelection(isSelected: selectedButton == button, scheme: scheme)
     }
 
     private var permissionsButton: some View {

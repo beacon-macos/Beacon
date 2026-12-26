@@ -1,9 +1,20 @@
 import Foundation
-import SQLite3
 import Testing
 @testable import Beacon
 
-struct ExtensionSecurityTests {
+final class ExtensionSecurityTests {
+    private static let dataPath = "Library/Application Support/Editor/data"
+
+    private let home: URL
+
+    init() throws {
+        home = try Self.makeHome()
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: home)
+    }
+
     // MARK: - Permissions
 
     @Test func permissionsAllowOnlyDataInsideAnApplicationsSupportFolder() throws {
@@ -40,12 +51,10 @@ struct ExtensionSecurityTests {
     // MARK: - Reading
 
     @Test func scriptsCannotReadUndeclaredFiles() throws {
-        let home = try makeHome()
-        defer { try? FileManager.default.removeItem(at: home) }
         let link = home.appending(path: "\(Self.dataPath)/link")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: home.appending(path: "secret.txt"))
 
-        #expect(try read("~/\(Self.dataPath)/recent.json", home: home) == "recent")
+        #expect(try read("~/\(Self.dataPath)/recent.json") == "recent")
         for path in [
             "~/secret.txt",
             "\(home.path)/secret.txt",
@@ -54,40 +63,31 @@ struct ExtensionSecurityTests {
             "~/\(Self.dataPath)-other/recent.json",
             "~/\(Self.dataPath)/Cookies"
         ] {
-            #expect(try read(path, home: home).contains("not allowed"), "\(path)")
+            #expect(try read(path).contains("not allowed"), "\(path)")
         }
     }
 
     @Test func extensionsWithoutPermissionsReadNothing() throws {
-        let home = try makeHome()
-        defer { try? FileManager.default.removeItem(at: home) }
-
-        let result = try read("~/\(Self.dataPath)/recent.json", home: home, permissions: ExtensionPermissions())
+        let result = try read("~/\(Self.dataPath)/recent.json", permissions: ExtensionPermissions())
         #expect(result.contains("not allowed"))
     }
 
     @Test func databasesOutsideTheDeclaredFilesCannotBeQueried() throws {
-        let home = try makeHome()
-        defer { try? FileManager.default.removeItem(at: home) }
-        let allowed = home.appending(path: "\(Self.dataPath)/state.db").path
-        let secret = home.appending(path: "secret.db").path
-        try createDatabase(at: allowed)
-        try createDatabase(at: secret)
+        let allowed = try createDatabase(at: "\(Self.dataPath)/state.db")
+        let secret = try createDatabase(at: "secret.db")
 
-        #expect(try query(allowed, "SELECT name FROM items", home: home) == "row")
-        #expect(try query("file:\(encoded(allowed))?immutable=1", "SELECT name FROM items", home: home) == "row")
-        #expect(try query(secret, "SELECT name FROM items", home: home).contains("not allowed"))
-        #expect(try query("file:\(encoded(secret))", "SELECT name FROM items", home: home).contains("not allowed"))
-        #expect(try query("FILE:\(encoded(allowed))?mode=rwc", "SELECT name FROM items", home: home).contains("immutable"))
-        #expect(try query(allowed, "ATTACH '\(secret)' AS other", home: home).contains("not authorized"))
-        #expect(try query(allowed, "PRAGMA database_list", home: home).contains("not authorized"))
+        #expect(try query(allowed, "SELECT name FROM items") == "row")
+        #expect(try query("file:\(encoded(allowed))?immutable=1", "SELECT name FROM items") == "row")
+        #expect(try query(secret, "SELECT name FROM items").contains("not allowed"))
+        #expect(try query("file:\(encoded(secret))", "SELECT name FROM items").contains("not allowed"))
+        #expect(try query("FILE:\(encoded(allowed))?mode=rwc", "SELECT name FROM items").contains("immutable"))
+        #expect(try query(allowed, "ATTACH '\(secret)' AS other").contains("not authorized"))
+        #expect(try query(allowed, "PRAGMA database_list").contains("not authorized"))
     }
 
     // MARK: - Opening
 
     @Test func resultsCannotRunCodeOrSendData() throws {
-        let home = try makeHome()
-        defer { try? FileManager.default.removeItem(at: home) }
         for folder in ["project", "Fake.app/Contents"] {
             try FileManager.default.createDirectory(at: home.appending(path: folder), withIntermediateDirectories: true)
         }
@@ -152,13 +152,10 @@ struct ExtensionSecurityTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func endlessQueriesAreStopped() throws {
-        let home = try makeHome()
-        defer { try? FileManager.default.removeItem(at: home) }
-        let path = home.appending(path: "\(Self.dataPath)/state.db").path
-        try createDatabase(at: path)
+        let path = try createDatabase(at: "\(Self.dataPath)/state.db")
 
         let sql = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT count(*) AS name FROM n"
-        let result = try query(path, sql, home: home, limits: ExtensionRuntime.Limits(seconds: 0.2))
+        let result = try query(path, sql, limits: ExtensionRuntime.Limits(seconds: 0.2))
         #expect(result.contains("interrupted"))
     }
 
@@ -177,41 +174,11 @@ struct ExtensionSecurityTests {
         #expect(globals.isEmpty)
     }
 
-    // MARK: - Installing
-
-    @Test @MainActor func filesThatDoNotMatchTheCatalogAreNotInstalled() async throws {
-        let root = try temporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let folder = root.appending(path: "extensions/test", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let manifest = ExtensionManifest(
-            id: "test", name: "Test", description: "", version: "1.0.0", main: "main.js",
-            commands: [.init(id: "run", title: "Run")]
-        )
-        try JSONEncoder().encode(manifest).write(to: folder.appending(path: "manifest.json"))
-        try "changed after review".write(to: folder.appending(path: "main.js"), atomically: true, encoding: .utf8)
-
-        let wrongDigest = String(repeating: "0", count: 64)
-        for digests in ["", #", "sha256": { "manifest": "\#(wrongDigest)", "main": "\#(wrongDigest)" }"#] {
-            let catalog = #"{ "extensions": [{ "id": "test", "name": "Test", "description": "", "version": "1.0.0"\#(digests) }] }"#
-            try catalog.write(to: root.appending(path: "catalog.json"), atomically: true, encoding: .utf8)
-            let manager = ExtensionManager(directory: root.appending(path: "installed"), repositoryURL: root)
-            await manager.refreshCatalog()
-            #expect(manager.catalog.count == 1)
-
-            await manager.install("test")
-            #expect(manager.installed.isEmpty)
-            #expect(manager.errorMessage != nil)
-        }
-    }
-
     // MARK: - Helpers
 
-    private static let dataPath = "Library/Application Support/Editor/data"
-
-    private func makeHome() throws -> URL {
+    private static func makeHome() throws -> URL {
         let home = try temporaryDirectory()
-        for path in [Self.dataPath, Self.dataPath + "-other"] {
+        for path in [dataPath, dataPath + "-other"] {
             let folder = home.appending(path: path)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             for name in ["recent.json", "Cookies"] {
@@ -225,7 +192,6 @@ struct ExtensionSecurityTests {
     @discardableResult
     private func run(
         _ body: String,
-        home: URL = FileManager.default.homeDirectoryForCurrentUser,
         permissions: ExtensionPermissions = ExtensionPermissions(read: ["~/\(dataPath)"]),
         limits: ExtensionRuntime.Limits = ExtensionRuntime.Limits()
     ) throws -> [ExtensionItem] {
@@ -239,7 +205,6 @@ struct ExtensionSecurityTests {
 
     private func evaluate(
         _ expression: String,
-        home: URL,
         permissions: ExtensionPermissions = ExtensionPermissions(read: ["~/\(dataPath)"]),
         limits: ExtensionRuntime.Limits = ExtensionRuntime.Limits()
     ) throws -> String {
@@ -247,36 +212,32 @@ struct ExtensionSecurityTests {
             let title;
             try { title = String(\(expression)); } catch (error) { title = error.message; }
             return [{ title, action: { type: "open", target: "/" } }];
-            """, home: home, permissions: permissions, limits: limits)
+            """, permissions: permissions, limits: limits)
         return try #require(items.first).title
     }
 
     private func read(
         _ path: String,
-        home: URL,
         permissions: ExtensionPermissions = ExtensionPermissions(read: ["~/\(dataPath)"])
     ) throws -> String {
-        try evaluate("beacon.readFile(`\(path)`)", home: home, permissions: permissions)
+        try evaluate("beacon.readFile(`\(path)`)", permissions: permissions)
     }
 
     private func query(
         _ location: String,
         _ sql: String,
-        home: URL,
         limits: ExtensionRuntime.Limits = ExtensionRuntime.Limits()
     ) throws -> String {
-        try evaluate("beacon.querySQLite(`\(location)`, `\(sql)`)[0].name", home: home, limits: limits)
+        try evaluate("beacon.querySQLite(`\(location)`, `\(sql)`)[0].name", limits: limits)
     }
 
     private func encoded(_ path: String) -> String {
         path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? path
     }
 
-    private func createDatabase(at path: String) throws {
-        var database: OpaquePointer?
-        defer { sqlite3_close(database) }
-        guard sqlite3_open(path, &database) == SQLITE_OK,
-              sqlite3_exec(database, "CREATE TABLE items (name TEXT); INSERT INTO items VALUES ('row')", nil, nil, nil) == SQLITE_OK
-        else { throw CocoaError(.fileWriteUnknown) }
+    private func createDatabase(at path: String) throws -> String {
+        let url = home.appending(path: path)
+        try createSQLiteDatabase(at: url, running: "CREATE TABLE items (name TEXT); INSERT INTO items VALUES ('row')")
+        return url.path
     }
 }

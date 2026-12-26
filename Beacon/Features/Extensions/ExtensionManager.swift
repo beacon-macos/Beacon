@@ -22,15 +22,16 @@ final class ExtensionManager {
         let name: String
         let description: String
         let version: String
-        let icon: ExtensionIcon?
+        var icon: ExtensionIcon?
         let isInstalled: Bool
-        let permissions: ExtensionPermissions
+        var permissions: ExtensionPermissions
         var addedPermissions: Set<String> = []
 
         var needsApproval: Bool { !isInstalled || !addedPermissions.isEmpty }
     }
 
     private nonisolated static let maximumDownloadSize = 1_000_000
+    private nonisolated static let manifestFileName = "manifest.json"
 
     nonisolated static let repositoryName = "dhkey/beacon-extensions"
     nonisolated static let repositoryURL = URL(string: "https://raw.githubusercontent.com/\(repositoryName)/master/")!
@@ -71,45 +72,32 @@ final class ExtensionManager {
         installed.first { $0.id == id }
     }
 
+    private func catalogEntry(withID id: String) -> ExtensionCatalog.Entry? {
+        catalog.first { $0.id == id }
+    }
+
     func isUpdateAvailable(for id: String) -> Bool {
         guard let installedVersion = installedExtension(withID: id)?.manifest.version,
-              let catalogVersion = catalog.first(where: { $0.id == id })?.version else { return false }
+              let catalogVersion = catalogEntry(withID: id)?.version else { return false }
         return catalogVersion.isNewerVersion(than: installedVersion)
     }
 
     var listings: [Listing] {
-        let catalogListings = catalog.map { entry in
-            let manifest = installedExtension(withID: entry.id)?.manifest
-            let isUpdateAvailable = isUpdateAvailable(for: entry.id)
-            let installedPermissions = manifest?.permissions ?? ExtensionPermissions()
-            let catalogPermissions = entry.permissions ?? ExtensionPermissions()
-            return Listing(
-                id: entry.id,
-                name: manifest?.name ?? entry.name,
-                description: manifest?.description ?? entry.description,
-                version: manifest?.version ?? entry.version,
-                icon: manifest?.icon ?? entry.icon,
-                isInstalled: manifest != nil,
-                permissions: manifest == nil || isUpdateAvailable ? catalogPermissions : installedPermissions,
-                addedPermissions: isUpdateAvailable ? catalogPermissions.added(to: installedPermissions) : []
-            )
-        }
         let catalogIDs = Set(catalog.map(\.id))
-        let installedOnlyListings = installed
-            .filter { !catalogIDs.contains($0.id) }
-            .map { installedExtension in
-                let manifest = installedExtension.manifest
-                return Listing(
-                    id: manifest.id,
-                    name: manifest.name,
-                    description: manifest.description,
-                    version: manifest.version,
-                    icon: manifest.icon,
-                    isInstalled: true,
-                    permissions: manifest.permissions ?? ExtensionPermissions()
-                )
-            }
-        return catalogListings + installedOnlyListings
+        let installedOnly = installed.filter { !catalogIDs.contains($0.id) }
+        return catalog.map(listing) + installedOnly.map(Listing.init)
+    }
+
+    private func listing(for entry: ExtensionCatalog.Entry) -> Listing {
+        guard let installedExtension = installedExtension(withID: entry.id) else { return Listing(entry) }
+        var listing = Listing(installedExtension)
+        listing.icon = listing.icon ?? entry.icon
+        if isUpdateAvailable(for: entry.id) {
+            let updatedPermissions = entry.permissions ?? ExtensionPermissions()
+            listing.addedPermissions = updatedPermissions.added(to: installedExtension.permissions)
+            listing.permissions = updatedPermissions
+        }
+        return listing
     }
 
     func loadInstalledExtensions() {
@@ -119,7 +107,7 @@ final class ExtensionManager {
             options: [.skipsHiddenFiles]
         )) ?? []
         installed = folders.compactMap { folder in
-            guard let data = try? Data(contentsOf: folder.appending(path: "manifest.json")),
+            guard let data = try? Data(contentsOf: folder.appending(path: Self.manifestFileName)),
                   let manifest = try? JSONDecoder().decode(ExtensionManifest.self, from: data),
                   (try? manifest.validate()) != nil,
                   manifest.id == folder.lastPathComponent else { return nil }
@@ -149,27 +137,7 @@ final class ExtensionManager {
         defer { busyExtensionIDs.remove(id) }
 
         do {
-            // The catalog entry is what the person saw, so exactly the files it describes are installed.
-            guard let entry = catalog.first(where: { $0.id == id }), let digests = entry.sha256 else {
-                throw ExtensionError.download("“\(id)” is not in the extension catalog.")
-            }
-            let folderURL = repositoryURL.appending(path: "extensions/\(id)", directoryHint: .isDirectory)
-            let manifestData = try await download(folderURL.appending(path: "manifest.json"), sha256: digests.manifest)
-            let manifest: ExtensionManifest
-            do {
-                manifest = try JSONDecoder().decode(ExtensionManifest.self, from: manifestData)
-            } catch {
-                throw ExtensionError.invalidManifest("manifest.json could not be read.")
-            }
-            try manifest.validate()
-            guard manifest.id == id else {
-                throw ExtensionError.invalidManifest("The manifest identifier “\(manifest.id)” does not match “\(id)”.")
-            }
-            guard manifest.version == entry.version, manifest.permissions == entry.permissions else {
-                throw ExtensionError.invalidManifest("The manifest does not match the catalog.")
-            }
-            let script = try await download(folderURL.appending(path: manifest.main), sha256: digests.main)
-            try store(manifestData: manifestData, script: script, for: manifest)
+            try await downloadAndStore(id)
             loadInstalledExtensions()
         } catch {
             errorMessage = error.localizedDescription
@@ -188,6 +156,36 @@ final class ExtensionManager {
         loadInstalledExtensions()
     }
 
+    private func downloadAndStore(_ id: String) async throws {
+        // The catalog entry is what the person saw, so exactly the files it describes are installed.
+        guard let entry = catalogEntry(withID: id), let digests = entry.sha256 else {
+            throw ExtensionError.download("“\(id)” is not in the extension catalog.")
+        }
+        let folderURL = repositoryURL.appending(path: "extensions/\(id)", directoryHint: .isDirectory)
+        let manifestData = try await download(
+            folderURL.appending(path: Self.manifestFileName), sha256: digests.manifest
+        )
+        let manifest = try Self.manifest(from: manifestData, matching: entry)
+        let script = try await download(folderURL.appending(path: manifest.main), sha256: digests.main)
+        try store(manifestData: manifestData, script: script, for: manifest)
+    }
+
+    private static func manifest(from data: Data, matching entry: ExtensionCatalog.Entry) throws -> ExtensionManifest {
+        guard let manifest = try? JSONDecoder().decode(ExtensionManifest.self, from: data) else {
+            throw ExtensionError.invalidManifest("\(manifestFileName) could not be read.")
+        }
+        try manifest.validate()
+        guard manifest.id == entry.id else {
+            throw ExtensionError.invalidManifest(
+                "The manifest identifier “\(manifest.id)” does not match “\(entry.id)”."
+            )
+        }
+        guard manifest.version == entry.version, manifest.permissions == entry.permissions else {
+            throw ExtensionError.invalidManifest("The manifest does not match the catalog.")
+        }
+        return manifest
+    }
+
     private func store(manifestData: Data, script: Data, for manifest: ExtensionManifest) throws {
         let fileManager = FileManager.default
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -195,7 +193,7 @@ final class ExtensionManager {
         let stagingURL = directory.appending(path: ".staging-\(UUID().uuidString)", directoryHint: .isDirectory)
         try fileManager.createDirectory(at: stagingURL, withIntermediateDirectories: false)
         do {
-            try manifestData.write(to: stagingURL.appending(path: "manifest.json"))
+            try manifestData.write(to: stagingURL.appending(path: Self.manifestFileName))
             try script.write(to: stagingURL.appending(path: manifest.main))
 
             let destinationURL = directory.appending(path: manifest.id, directoryHint: .isDirectory)
@@ -212,7 +210,7 @@ final class ExtensionManager {
 
     private func download(_ url: URL, sha256: String) async throws -> Data {
         let data = try await download(url)
-        let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        let digest = SHA256.hash(data: data).hexadecimalText
         guard digest == sha256 else {
             throw ExtensionError.download(
                 "\(url.lastPathComponent) is not the reviewed version. Try again in a few minutes."
@@ -237,5 +235,32 @@ final class ExtensionManager {
             throw ExtensionError.download("\(url.lastPathComponent) is too large.")
         }
         return data
+    }
+}
+
+extension ExtensionManager.Listing {
+    init(_ entry: ExtensionCatalog.Entry) {
+        self.init(
+            id: entry.id,
+            name: entry.name,
+            description: entry.description,
+            version: entry.version,
+            icon: entry.icon,
+            isInstalled: false,
+            permissions: entry.permissions ?? ExtensionPermissions()
+        )
+    }
+
+    init(_ installedExtension: InstalledExtension) {
+        let manifest = installedExtension.manifest
+        self.init(
+            id: manifest.id,
+            name: manifest.name,
+            description: manifest.description,
+            version: manifest.version,
+            icon: manifest.icon,
+            isInstalled: true,
+            permissions: installedExtension.permissions
+        )
     }
 }

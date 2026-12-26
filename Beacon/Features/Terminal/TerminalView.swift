@@ -1,5 +1,4 @@
 import AppKit
-import Carbon.HIToolbox
 import SwiftUI
 
 struct TerminalView: View {
@@ -18,7 +17,7 @@ struct TerminalView: View {
             model.toggleOptions()
             return true
         }
-        let isEscape = event.keyCode == UInt16(kVK_Escape)
+        let isEscape = event.keyCode == KeyCode.escape
         guard model.optionsMenu != nil else {
             guard isEscape, !session.isRunningProgram else { return false }
             model.goBack()
